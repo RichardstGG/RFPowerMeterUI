@@ -1,0 +1,29 @@
+name: build-windows
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller
+      - run: python -m unittest
+      - run: pyinstaller --onefile --name RFPowerMeter --paths . --add-data "rfpm/static;rfpm/static" rfpm/__main__.py
+      - name: Smoke test the exe (no meter attached)
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/RFPowerMeter.exe -ArgumentList '--port','8099' -PassThru
+          Start-Sleep 8
+          $page = Invoke-WebRequest http://127.0.0.1:8099/ -UseBasicParsing
+          if ($page.Content -notmatch 'USB RF Power Meter') { throw 'page not served' }
+          $state = Invoke-RestMethod http://127.0.0.1:8099/api/state
+          if ($state.timebases.Count -ne 21) { throw 'bad /api/state' }
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RFPowerMeter-windows
+          path: dist/RFPowerMeter.exe

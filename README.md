@@ -46,3 +46,9 @@ while the device saves settings, and commands right after opening the port are i
 ```sh
 python3 -m unittest
 ```
+
+## Windows exe
+
+GitHub Actions (`.github/workflows/build-windows.yml`) builds `RFPowerMeter.exe` with PyInstaller on every push,
+smoke-tests it, and uploads it as the `RFPowerMeter-windows` artifact of the run.
+Double-click the exe, then open http://localhost:8080/. Command-line options are the same as above.
