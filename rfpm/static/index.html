@@ -1,0 +1,316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>USB RF Power Meter V5</title>
+<style>
+  :root { --bg:#f4f5f7; --panel:#fff; --line:#d5d8dd; --text:#1d2330; --muted:#5d6676; --accent:#c62828; }
+  * { box-sizing: border-box; }
+  body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
+  header h1 { font-size:16px; margin:0 12px 0 0; }
+  #status { padding:2px 8px; border-radius:10px; background:#eee; }
+  #status.on { background:#d7f2dc; color:#145c22; }
+  main { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:12px; padding:12px; }
+  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:10px; margin-bottom:12px; }
+  section h2 { font-size:13px; margin:0 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+  .big { font:600 40px/1.1 ui-monospace, monospace; }
+  .mid { font:600 22px/1.2 ui-monospace, monospace; }
+  .grid2 { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; align-items:center; }
+  .num { font-family:ui-monospace, monospace; }
+  canvas { width:100%; height:auto; aspect-ratio: 730/530; background:#000; display:block; border-radius:4px; touch-action:none; }
+  canvas:focus-visible { outline:3px solid #4a90e2; }
+  .controls { display:flex; flex-wrap:wrap; gap:10px 16px; margin-top:10px; align-items:end; }
+  .controls label { display:flex; flex-direction:column; font-size:12px; color:var(--muted); gap:2px; }
+  input, select, button { font:inherit; }
+  input[type=number] { width:90px; }
+  button { padding:4px 12px; border:1px solid #9aa1ad; border-radius:4px; background:#fff; cursor:pointer; }
+  button:hover { background:#eef1f5; }
+  #runBtn.stopped { color:var(--accent); border-color:var(--accent); font-weight:600; }
+  textarea { width:100%; height:140px; font:12px ui-monospace, monospace; resize:vertical; }
+  #err { color:var(--accent); min-height:1.4em; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>USB RF Power Meter V5</h1>
+  <label>Port <select id="port" aria-label="Serial port"></select></label>
+  <button id="refreshBtn">Refresh</button>
+  <button id="connBtn">Connect</button>
+  <span id="status" role="status">Disconnected</span>
+  <span id="err" role="alert"></span>
+</header>
+<main>
+  <div>
+    <section>
+      <div class="row" style="justify-content:space-between">
+        <h2>Wave</h2>
+        <span class="num" id="tbLabel"></span>
+      </div>
+      <canvas id="wave" width="730" height="530" tabindex="0"
+        aria-label="Power waveform. Drag a marker, or press 1 or 2 to pick a marker and arrow keys to move it."></canvas>
+      <div class="controls">
+        <label>Time/div <select id="tb"></select></label>
+        <label>V-Position (top, dBm) <input id="vpos" type="number" step="1"></label>
+        <label>Scale (dB/div) <select id="scale"><option>1</option><option>2</option><option>5</option><option>10</option><option>20</option></select></label>
+        <label><span><input id="trigOn" type="checkbox"> Trigger (dBm)</span><input id="trig" type="number" step="0.5"></label>
+        <button id="runBtn">STOP</button>
+        <button id="resetBtn" title="Restore default display settings">RESET</button>
+      </div>
+    </section>
+    <section>
+      <h2>Markers</h2>
+      <div class="grid2 num">
+        <span>Marker1</span><span><span id="m1t"></span> · <span id="m1v"></span></span>
+        <span>Marker2</span><span><span id="m2t"></span> · <span id="m2v"></span></span>
+        <span>T2-T1</span><span id="dt"></span>
+        <span>1/(T2-T1)</span><span id="df"></span>
+      </div>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2>Power</h2>
+      <div class="big" id="dbm">--.- dBm</div>
+      <div class="mid" id="watt">-- W</div>
+      <div class="grid2 num" style="margin-top:8px">
+        <span>Max</span><span><span id="maxDbm">--</span> · <span id="maxW">--</span></span>
+        <span>Min</span><span><span id="minDbm">--</span> · <span id="minW">--</span></span>
+      </div>
+      <div class="row" style="margin-top:8px"><button id="clearBtn">CLEAR</button></div>
+    </section>
+    <section>
+      <h2>Data Set</h2>
+      <div class="grid2">
+        <label for="freq">Frequency (MHz)</label><input id="freq" type="number" min="0" max="9999" step="1">
+        <label for="offset">Offset (dB)</label><input id="offset" type="number" min="-99.9" max="99.9" step="0.1">
+      </div>
+      <div class="row" style="margin-top:8px"><button id="sendBtn">Send</button><button id="readBtn">Read</button></div>
+    </section>
+    <section>
+      <h2>Data Display</h2>
+      <textarea id="log" readonly aria-label="Command log"></textarea>
+      <div class="num" id="raw" style="margin:6px 0"></div>
+      <div class="row"><button id="exportBtn">Data Export (CSV)</button><button id="logClearBtn">Clear log</button></div>
+    </section>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const DEFAULTS = { vpos: 10, scale: 10, trigOn: false, trig: -30, m1: 100 / 730, m2: 400 / 730 };
+let ui = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("rfpm") || "{}") };
+let TB = [], state = {}, frame = null, running = true, activeMarker = 1;
+let stats = null; // {maxDbm, minDbm, maxW, minW}
+
+const save = () => localStorage.setItem("rfpm", JSON.stringify(ui));
+const showErr = msg => { $("err").textContent = msg || ""; };
+
+function fmtTime(us) {
+  const a = Math.abs(us);
+  if (a >= 1e6) return (us / 1e6).toFixed(3) + " s";
+  if (a >= 1e3) return (us / 1e3).toFixed(2) + " ms";
+  return us.toFixed(2) + " us";
+}
+function fmtFreq(hz) {
+  if (!isFinite(hz)) return "--";
+  if (hz >= 1e6) return (hz / 1e6).toFixed(2) + " MHz";
+  if (hz >= 1e3) return (hz / 1e3).toFixed(2) + " kHz";
+  return hz.toFixed(2) + " Hz";
+}
+function fmtW(w) {
+  if (w >= 1) return w.toFixed(2) + " W";
+  if (w >= 1e-3) return (w * 1e3).toFixed(2) + " mW";
+  return (w * 1e6).toFixed(2) + " uW";
+}
+const fmtDbm = v => (v > 0 ? "+" : "") + v.toFixed(1) + " dBm";
+
+async function api(path, body) {
+  showErr("");
+  const r = await fetch(path, body === undefined ? {} : { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const j = await r.json();
+  if (!r.ok) { showErr(j.error || r.statusText); throw new Error(j.error); }
+  return j;
+}
+
+// ---- view: which samples of the frame are on screen ----
+function view() {
+  const [usDiv, usSample] = TB[(state.timebase || 1) - 1] || [10, 2];
+  const n = Math.min(frame ? frame.dbm.length : 500, Math.round(10 * usDiv / usSample));
+  let start = 0;
+  if (frame && ui.trigOn) {
+    // first rising crossing of the trigger level that still leaves a full screen; otherwise free-run
+    for (let i = 1; i + n <= frame.dbm.length; i++) {
+      if (frame.dbm[i - 1] < ui.trig && frame.dbm[i] >= ui.trig) { start = i; break; }
+    }
+  }
+  return { usDiv, usSample, n, start };
+}
+function markerInfo(frac, v) {
+  const t = frac * 10 * v.usDiv;
+  const k = Math.min(v.n - 1, Math.round(t / v.usSample));
+  return { t, dbm: frame ? frame.dbm[v.start + k] : null };
+}
+
+// ---- drawing ----
+const cv = $("wave"), ctx = cv.getContext("2d");
+function draw() {
+  const W = cv.width, H = cv.height, v = view();
+  const top = ui.vpos, bottom = ui.vpos - 10 * ui.scale;
+  const y = d => (top - d) / (top - bottom) * H;
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  ctx.strokeStyle = "#333"; ctx.lineWidth = 1; ctx.beginPath();
+  for (let i = 1; i < 10; i++) { ctx.moveTo(i * W / 10 + .5, 0); ctx.lineTo(i * W / 10 + .5, H); ctx.moveTo(0, i * H / 10 + .5); ctx.lineTo(W, i * H / 10 + .5); }
+  ctx.stroke();
+  ctx.fillStyle = "#aaa"; ctx.font = "12px monospace";
+  for (let i = 0; i <= 10; i += 2) ctx.fillText((top - i * ui.scale).toFixed(0), 4, Math.min(H - 4, Math.max(12, i * H / 10 + 4)));
+  if (ui.trigOn) {
+    ctx.strokeStyle = "#e6b800"; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(0, y(ui.trig)); ctx.lineTo(W, y(ui.trig)); ctx.stroke(); ctx.setLineDash([]);
+  }
+  if (frame) {
+    ctx.strokeStyle = "#ff3b30"; ctx.lineWidth = 2; ctx.beginPath();
+    for (let k = 0; k < v.n; k++) {
+      const px = k * v.usSample / (10 * v.usDiv) * W, py = y(frame.dbm[v.start + k]);
+      k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
+    }
+    ctx.stroke();
+  }
+  for (const [i, frac] of [[1, ui.m1], [2, ui.m2]]) {
+    const x = Math.round(frac * W) + .5;
+    ctx.strokeStyle = i === activeMarker && document.activeElement === cv ? "#4fc3f7" : "#fff";
+    ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    ctx.fillStyle = "#fff"; ctx.fillText("M" + i, x + 4, H - 6);
+  }
+  const a = markerInfo(ui.m1, v), b = markerInfo(ui.m2, v), d = b.t - a.t;
+  $("m1t").textContent = fmtTime(a.t); $("m1v").textContent = a.dbm == null ? "--" : fmtDbm(a.dbm);
+  $("m2t").textContent = fmtTime(b.t); $("m2v").textContent = b.dbm == null ? "--" : fmtDbm(b.dbm);
+  $("dt").textContent = fmtTime(d); $("df").textContent = fmtFreq(1e6 / Math.abs(d));
+  $("tbLabel").textContent = fmtTime(10 * v.usDiv) + " - " + (1000 / v.usSample).toFixed(2) + " KSa/s";
+}
+let drawQueued = false;
+const redraw = () => { if (!drawQueued) { drawQueued = true; requestAnimationFrame(() => { drawQueued = false; draw(); }); } };
+
+// ---- markers: drag with pointer, or keys 1/2 + arrows ----
+const fracAt = e => { const r = cv.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
+let dragging = 0;
+cv.addEventListener("pointerdown", e => {
+  const f = fracAt(e), tol = 10 / cv.getBoundingClientRect().width;
+  dragging = Math.abs(f - ui.m1) <= tol ? 1 : Math.abs(f - ui.m2) <= tol ? 2 : 0;
+  if (dragging) { activeMarker = dragging; cv.setPointerCapture(e.pointerId); }
+});
+cv.addEventListener("pointermove", e => {
+  const tol = 10 / cv.getBoundingClientRect().width, f = fracAt(e);
+  cv.style.cursor = dragging || Math.abs(f - ui.m1) <= tol || Math.abs(f - ui.m2) <= tol ? "ew-resize" : "default";
+  if (dragging) { ui["m" + dragging] = f; redraw(); }
+});
+cv.addEventListener("pointerup", () => { if (dragging) { dragging = 0; save(); } });
+cv.addEventListener("keydown", e => {
+  if (e.key === "1" || e.key === "2") { activeMarker = +e.key; redraw(); return; }
+  const step = e.shiftKey ? 0.05 : 1 / 730;
+  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    const k = "m" + activeMarker;
+    ui[k] = Math.min(1, Math.max(0, ui[k] + (e.key === "ArrowLeft" ? -step : step)));
+    save(); redraw();
+  }
+});
+cv.addEventListener("focus", redraw); cv.addEventListener("blur", redraw);
+
+// ---- frames ----
+function onFrame(f) {
+  if (!running) return;
+  frame = f;
+  const last = f.dbm.length - 1;
+  $("dbm").textContent = fmtDbm(f.dbm[last]);
+  $("watt").textContent = fmtW(f.w[last]);
+  $("raw").textContent = f.raw + "A";
+  if (!stats) stats = { maxDbm: -Infinity, minDbm: Infinity, maxW: -Infinity, minW: Infinity };
+  for (let i = 0; i <= last; i++) {
+    stats.maxDbm = Math.max(stats.maxDbm, f.dbm[i]); stats.minDbm = Math.min(stats.minDbm, f.dbm[i]);
+    stats.maxW = Math.max(stats.maxW, f.w[i]); stats.minW = Math.min(stats.minW, f.w[i]);
+  }
+  $("maxDbm").textContent = fmtDbm(stats.maxDbm); $("minDbm").textContent = fmtDbm(stats.minDbm);
+  $("maxW").textContent = fmtW(stats.maxW); $("minW").textContent = fmtW(stats.minW);
+  redraw();
+}
+function log(text) {
+  const t = $("log");
+  t.value += new Date().toLocaleTimeString() + "  " + text + "\n";
+  if (t.value.length > 20000) t.value = t.value.slice(-15000);
+  t.scrollTop = t.scrollHeight;
+}
+function onState(s) {
+  const prevTb = state.timebase;
+  state = s;
+  $("status").textContent = s.connected ? "Connected " + s.port : "Disconnected";
+  $("status").classList.toggle("on", s.connected);
+  $("connBtn").textContent = s.connected ? "Disconnect" : "Connect";
+  $("tb").value = s.timebase;
+  if (s.freq != null && document.activeElement !== $("freq")) $("freq").value = s.freq;
+  if (s.offset != null && document.activeElement !== $("offset")) $("offset").value = s.offset.toFixed(1);
+  if (prevTb !== undefined && prevTb !== s.timebase) frame = null; // old frame has the wrong time scale
+  redraw();
+}
+
+function connectEvents() {
+  const es = new EventSource("/api/events");
+  es.onmessage = m => {
+    const ev = JSON.parse(m.data);
+    if (ev.type === "frame") onFrame(ev);
+    else if (ev.type === "state") onState(ev);
+    else if (ev.type === "log") log(ev.text);
+  };
+  es.onerror = () => { $("status").textContent = "Server unreachable, retrying..."; $("status").classList.remove("on"); };
+}
+
+async function refreshPorts() {
+  const s = await api("/api/state");
+  TB = s.timebases;
+  $("tb").innerHTML = TB.map(([d, sa], i) => `<option value="${i + 1}">${fmtTime(d)}/div · ${(1000 / sa).toFixed(2)} KSa/s</option>`).join("");
+  const sel = $("port");
+  sel.innerHTML = s.ports.map(p => `<option value="${p.device}">${p.device}${p.meter ? " (Power Meter)" : ""}</option>`).join("") || "<option value=''>No serial ports</option>";
+  const meter = s.ports.find(p => p.meter);
+  sel.value = s.port || (meter ? meter.device : sel.value);
+  onState(s);
+}
+
+// ---- controls ----
+function syncInputs() {
+  $("vpos").value = ui.vpos; $("scale").value = ui.scale; $("trigOn").checked = ui.trigOn; $("trig").value = ui.trig;
+}
+$("vpos").onchange = e => { ui.vpos = +e.target.value || 0; save(); redraw(); };
+$("scale").onchange = e => { ui.scale = +e.target.value; save(); redraw(); };
+$("trigOn").onchange = e => { ui.trigOn = e.target.checked; save(); redraw(); };
+$("trig").onchange = e => { ui.trig = +e.target.value; save(); redraw(); };
+$("tb").onchange = e => api("/api/timebase", { step: +e.target.value }).catch(() => {});
+$("runBtn").onclick = () => {
+  running = !running;
+  $("runBtn").textContent = running ? "STOP" : "RUN";
+  $("runBtn").classList.toggle("stopped", !running);
+};
+$("resetBtn").onclick = () => { ui = { ...DEFAULTS }; save(); syncInputs(); api("/api/timebase", { step: 1 }).catch(() => {}); redraw(); };
+$("clearBtn").onclick = () => { stats = null; ["maxDbm", "minDbm", "maxW", "minW"].forEach(id => $(id).textContent = "--"); };
+$("refreshBtn").onclick = () => refreshPorts().catch(() => {});
+$("connBtn").onclick = () => (state.connected ? api("/api/disconnect", {}) : api("/api/connect", { port: $("port").value })).catch(() => {});
+$("sendBtn").onclick = () => api("/api/set", { freq: +$("freq").value, offset: +$("offset").value }).catch(() => {});
+$("readBtn").onclick = () => api("/api/read", {}).catch(() => {});
+$("logClearBtn").onclick = () => { $("log").value = ""; };
+$("exportBtn").onclick = () => {
+  if (!frame) return showErr("No waveform data yet");
+  const v = view(), rows = ["index,time_us,dBm,W"];
+  for (let k = 0; k < v.n; k++) rows.push([k, k * v.usSample, frame.dbm[v.start + k], frame.w[v.start + k]].join(","));
+  const d = new Date(), p = x => String(x).padStart(2, "0");
+  const name = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.csv`;
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([rows.join("\n") + "\n"], { type: "text/csv" }));
+  a.download = name; a.click(); URL.revokeObjectURL(a.href);
+};
+
+syncInputs();
+refreshPorts().then(connectEvents, connectEvents);
+</script>
+</body>
+</html>
