@@ -16,7 +16,7 @@ jobs:
       - name: Smoke test the exe (no meter attached)
         shell: pwsh
         run: |
-          $p = Start-Process dist/RFPowerMeter.exe -ArgumentList '--port','8099' -PassThru
+          $p = Start-Process dist/RFPowerMeter.exe -ArgumentList '--port','8099','--no-browser' -PassThru
           Start-Sleep 8
           $page = Invoke-WebRequest http://127.0.0.1:8099/ -UseBasicParsing
           if ($page.Content -notmatch 'USB RF Power Meter') { throw 'page not served' }

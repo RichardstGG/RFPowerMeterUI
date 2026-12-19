@@ -2,6 +2,7 @@
 import argparse
 import json
 import queue
+import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
@@ -86,6 +87,7 @@ def main():
     ap.add_argument("--host", default="0.0.0.0", help="listen address (default: all interfaces, LAN reachable)")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--serial", help="serial port, e.g. COM5 or /dev/ttyACM0 (default: auto-detect)")
+    ap.add_argument("--no-browser", action="store_true", help="do not open the page in a browser on start")
     args = ap.parse_args()
 
     meter = Meter()
@@ -96,7 +98,10 @@ def main():
         print("not connected:", e, "- connect from the web page")
     server = ThreadingHTTPServer((args.host, args.port), make_handler(meter))
     server.daemon_threads = True
-    print("open http://%s:%d/" % ("localhost" if args.host == "0.0.0.0" else args.host, args.port), flush=True)
+    url = "http://%s:%d/" % ("localhost" if args.host == "0.0.0.0" else args.host, args.port)
+    print("open", url, flush=True)
+    if not args.no_browser:
+        webbrowser.open(url)  # returns False without error when no browser is available
     try:
         server.serve_forever()
     except KeyboardInterrupt:

@@ -30,7 +30,10 @@ py -m rfpm
 Then open http://localhost:8080/ (other PCs: `http://<this-pc-ip>:8080/`).
 On Windows allow Python through the firewall for private networks when asked.
 
-Options: `--port 8080` (HTTP port), `--host 127.0.0.1` (this PC only), `--serial COM5` (skip auto-detect).
+The page opens in the default browser on start.
+
+Options: `--port 8080` (HTTP port), `--host 127.0.0.1` (this PC only), `--serial COM5` (skip auto-detect),
+`--no-browser` (do not open a browser, e.g. when running as a service).
 
 There is no login: anyone on the network who can reach the port can change the meter's settings.
 Use `--host 127.0.0.1` on untrusted networks.
@@ -51,4 +54,4 @@ python3 -m unittest
 
 GitHub Actions (`.github/workflows/build-windows.yml`) builds `RFPowerMeter.exe` with PyInstaller on every push,
 smoke-tests it, and uploads it as the `RFPowerMeter-windows` artifact of the run.
-Double-click the exe, then open http://localhost:8080/. Command-line options are the same as above.
+Double-click the exe; it opens http://localhost:8080/ in the default browser. Command-line options are the same as above.
