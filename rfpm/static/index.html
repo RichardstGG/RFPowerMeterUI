@@ -58,7 +58,7 @@
   button:hover { border-color:var(--accent); color:var(--accent); }
   #runBtn.stopped { background:var(--accent); border-color:var(--accent); color:#000; font-weight:600; }
   #err { color:var(--error); min-height:1.4em; }
-  #langBtn { margin-left:auto; }
+  #shareUrl { margin-left:auto; user-select:all; }
   #licenses { color:var(--muted); font-size:12px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   @media (max-width: 900px) { /* stacked, page scrolls, panels at natural size */
@@ -80,6 +80,8 @@
   <button id="connBtn">Connect</button>
   <span id="status" role="status">Disconnected</span>
   <span id="err" role="alert"></span>
+  <span id="shareUrl"></span>
+  <button id="shareBtn" hidden></button>
   <button id="langBtn"></button>
   <a id="licenses" href="/licenses" target="_blank">Licenses</a>
 </header>
@@ -183,6 +185,10 @@ const ZH = {
   "Drag to resize, double-click to reset": "拖拉調整大小，雙擊還原", "Resize markers": "調整標記區大小", "Resize side column": "調整右側欄寬度",
   "Resize raw power": "調整原始功率區大小", "Resize calc power": "調整換算功率區大小", "Resize data set": "調整參數設定區大小",
   "{used} is recorded. A {limit} limit deletes the oldest data now. Continue?": "目前已錄製 {used}。上限改為 {limit} 會立刻刪除最早的資料，要繼續嗎？",
+  "Share on network": "開啟內網共享", "Stop sharing": "關閉內網共享", "no network": "沒有連上網路",
+  "Lets other devices on your network open this page. There is no password.": "讓同一個網路上的其他裝置開啟這個頁面。沒有密碼保護。",
+  "Open this address on another device": "在其他裝置上開啟這個網址",
+  "Recording or network sharing is on. Both stop when you close the program. Close it?": "目前正在錄製或共享。關閉程式後兩者都會停止，要關閉嗎？",
   "Recording stopped: ": "錄製已停止：", "No data to export": "沒有可匯出的資料",
   "power meter not found": "找不到功率計", "not connected": "尚未連線", "disk full": "硬碟空間不足",
   "freq 0-9999 MHz, offset -99.9..99.9 dB": "頻率須為 0 到 9999 MHz，偏移須為 -99.9 到 99.9 dB",
@@ -531,6 +537,17 @@ function connectEvents() {
   es.onerror = () => { say("status", "Server unreachable, retrying..."); $("status").classList.remove("on"); };
 }
 
+let share = null; // {url, fixed}, null when this page is not on the computer with the meter
+function showShare(s) {
+  share = s;
+  $("shareUrl").textContent = s && s.url || "";
+  $("shareUrl").title = t("Open this address on another device");
+  $("shareBtn").hidden = !s || s.fixed;
+  $("shareBtn").title = t("Lets other devices on your network open this page. There is no password.");
+  say("shareBtn", s && s.url ? "Stop sharing" : "Share on network");
+}
+// asked by the program's window
+window.mayClose = () => !(rec && rec.on || share && share.url) || confirm(t("Recording or network sharing is on. Both stop when you close the program. Close it?"));
 function renderPorts() {
   const sel = $("port"), chosen = sel.value;
   sel.innerHTML = ports.map(p => `<option value="${p.device}">${p.device}${p.meter ? ` (${t("Power Meter")})` : ""}</option>`).join("") || `<option value=''>${t("No serial ports")}</option>`;
@@ -546,6 +563,7 @@ async function refreshPorts() {
   const meter = s.ports.find(p => p.meter);
   sel.value = s.port || (meter ? meter.device : sel.value);
   onState(s);
+  showShare(s.share);
 }
 
 // ---- record: the server writes to its disk; this only shows and controls it ----
@@ -663,7 +681,8 @@ $("recSpan").oninput = e => {
   if (recEnd != null) { const span = SPANS[ui.recScale][0]; recEnd = Math.min(rec.last, Math.max(rec.first + span, at + span / 2)); recForward = false; }
   showSpan(); syncPan(); redraw(); pollRec(); };
 $("recPan").oninput = e => { const p = e.target; scrollRec(+p.value > p.max - p.step ? Infinity : +p.value); };
-$("langBtn").onclick = () => { ui.lang = ui.lang === "zh" ? "en" : "zh"; save(); applyLang(); showSpan(); pollRec(); };
+$("langBtn").onclick = () => { ui.lang = ui.lang === "zh" ? "en" : "zh"; save(); applyLang(); showShare(share); showSpan(); pollRec(); };
+$("shareBtn").onclick = () => api("/api/share", { on: !share.url }).then(s => showShare(s.share)).catch(() => {});
 $("viewBtn").onclick = () => { setView(!recView); pollRec(); };
 $("recBtn").onclick = () => setRec({ on: !(rec && rec.on) });
 $("recLimit").onchange = e => {

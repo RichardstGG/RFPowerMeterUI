@@ -10,24 +10,38 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt pyinstaller
+      - run: pip install -r requirements.txt -r requirements-window.txt pyinstaller
       - run: python -m unittest
       - run: python packaging/licenses.py
-      - run: pyinstaller --onefile --name RFPowerMeter --paths . --add-data "rfpm/static;rfpm/static" rfpm/__main__.py
+      - run: pyinstaller packaging/RFPowerMeter.spec
       - name: Smoke test the exe (no meter attached)
         shell: pwsh
         run: |
-          $p = Start-Process dist/RFPowerMeter.exe -ArgumentList '--port','8099','--no-browser' -PassThru
-          Start-Sleep 8
+          $p = Start-Process dist/RFPowerMeter.exe -ArgumentList '--port','8099','--headless' -PassThru
+          foreach ($i in 1..60) { Start-Sleep 1; try { $state = Invoke-RestMethod http://127.0.0.1:8099/api/state; break } catch {} }
+          if ($state.timebases.Count -ne 21) { throw 'bad /api/state' }
+          if (-not $state.share.fixed) { throw '--headless does not share' }
           $page = Invoke-WebRequest http://127.0.0.1:8099/ -UseBasicParsing
           if ($page.Content -notmatch 'USB RF Power Meter') { throw 'page not served' }
-          $state = Invoke-RestMethod http://127.0.0.1:8099/api/state
-          if ($state.timebases.Count -ne 21) { throw 'bad /api/state' }
           $licenses = (Invoke-WebRequest http://127.0.0.1:8099/licenses -UseBasicParsing).Content
-          foreach ($name in 'Apache License', 'Chris Liechti', 'PYTHON SOFTWARE FOUNDATION', 'OpenSSL', 'Bootloader') {
+          foreach ($name in 'Apache License', 'Chris Liechti', 'PYTHON SOFTWARE FOUNDATION', 'OpenSSL', 'Bootloader', 'GNU LESSER GENERAL PUBLIC LICENSE', 'Chromium License') {
             if ($licenses -notmatch $name) { throw "license missing: $name" }
           }
-          Stop-Process $p
+          Stop-Process -Name RFPowerMeter -Force
+      - name: Smoke test the window
+        shell: pwsh
+        run: |
+          $env:QTWEBENGINE_REMOTE_DEBUGGING = '9222'
+          $start = Get-Date
+          Start-Process dist/RFPowerMeter.exe -ArgumentList '--port','8098'
+          foreach ($i in 1..60) { Start-Sleep 1; try { $tabs = Invoke-RestMethod http://127.0.0.1:9222/json; if ($tabs.title -match 'USB RF Power Meter') { break } } catch {} }
+          if ($tabs.title -notmatch 'USB RF Power Meter') { throw 'the window did not load the page' }
+          "window ready after $([int]((Get-Date) - $start).TotalSeconds) s"
+          $window = Get-Process RFPowerMeter | Where-Object MainWindowTitle -eq 'RF Power Meter'
+          if (-not $window) { throw 'no window' }
+          $window.CloseMainWindow() | Out-Null
+          foreach ($i in 1..15) { Start-Sleep 1; if (-not (Get-Process RFPowerMeter -ErrorAction SilentlyContinue)) { exit 0 } }
+          throw 'still running after its window was closed'
       - uses: actions/upload-artifact@v4
         with:
           name: RFPowerMeter-windows
@@ -39,15 +53,15 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
-      - run: pip install -r requirements.txt pyinstaller
-      - run: python -m unittest
-      - run: python packaging/licenses.py
-      - run: pyinstaller --onedir --name RFPowerMeter --paths . --add-data "rfpm/static:rfpm/static" rfpm/__main__.py
-      - name: Check that the license list covers every bundled library
+      - name: Install the system libraries of Qt WebEngine
         run: |
-          libs=$(cd dist/RFPowerMeter/_internal && ls -d lib*.so* | grep -v libpython | tr '\n' ' ')
-          echo "$libs"
-          test "$libs" = 'libbz2.so.1.0 libcrypto.so.3 libffi.so.8 liblzma.so.5 libssl.so.3 libz.so.1 '
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool libasound2 libegl1 libgbm1 libgl1 libnss3 libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 \
+            libxcb-randr0 libxcb-render-util0 libxcb-shape0 libxcb-xkb1 libxcomposite1 libxdamage1 libxkbcommon-x11-0 libxkbfile1 libxrandr2 libxtst6
+      - run: pip install -r requirements.txt -r requirements-window.txt pyinstaller
+      - run: python -m unittest
+      - run: pyinstaller packaging/RFPowerMeter.spec
+      - run: python packaging/licenses.py dist/RFPowerMeter # fails when a library has no license
       - name: Build the AppImage
         run: |
           curl -fsSLO https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
@@ -64,15 +78,25 @@ jobs:
           ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run --runtime-file runtime-x86_64 AppDir RFPowerMeter-x86_64.AppImage
       - name: Smoke test the AppImage (no meter attached)
         run: |
-          ./RFPowerMeter-x86_64.AppImage --appimage-extract-and-run --port 8099 --no-browser &
-          sleep 8
-          curl -fsS http://127.0.0.1:8099/ | grep -q 'USB RF Power Meter'
-          curl -fsS http://127.0.0.1:8099/api/state | python -c 'import json,sys; assert len(json.load(sys.stdin)["timebases"]) == 21'
+          ./RFPowerMeter-x86_64.AppImage --appimage-extract-and-run --port 8099 --headless &
+          curl -fsS --retry 30 --retry-delay 1 --retry-connrefused http://127.0.0.1:8099/ | grep -q 'USB RF Power Meter'
+          curl -fsS http://127.0.0.1:8099/api/state | python -c 'import json,sys; s=json.load(sys.stdin); assert len(s["timebases"]) == 21 and s["share"]["fixed"]'
           curl -fsS http://127.0.0.1:8099/licenses > licenses.txt
-          for name in 'Apache License' 'Chris Liechti' 'PYTHON SOFTWARE FOUNDATION' 'Bootloader' 'probonopd' 'libssl3' 'libffi8' 'libbz2-1.0' 'liblzma5' 'zlib1g'; do
+          for name in 'Apache License' 'Chris Liechti' 'PYTHON SOFTWARE FOUNDATION' 'Bootloader' 'probonopd' 'libssl3' 'libnss3' 'GNU LESSER GENERAL PUBLIC LICENSE' 'Chromium License'; do
             grep -q "$name" licenses.txt || { echo "license missing: $name"; exit 1; }
           done
           kill %1
+      - name: Smoke test the window
+        run: |
+          cat > window.sh <<'EOF'
+          ./RFPowerMeter-x86_64.AppImage --appimage-extract-and-run --port 8098 &
+          for i in $(seq 40); do sleep 1; curl -s http://127.0.0.1:9222/json | grep -q 'USB RF Power Meter' && break; done
+          curl -fsS http://127.0.0.1:9222/json | grep 'USB RF Power Meter'
+          xdotool search --name '^RF Power Meter$'
+          pkill -TERM -f 'AppRun --port 8098'
+          wait %1
+          EOF
+          QTWEBENGINE_REMOTE_DEBUGGING=9222 timeout 90 xvfb-run -a bash -e window.sh
       - uses: actions/upload-artifact@v4
         with:
           name: RFPowerMeter-linux

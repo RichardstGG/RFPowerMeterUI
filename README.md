@@ -4,7 +4,7 @@
 
 # RFPowerMeter
 
-**See, measure and record RF power in your browser with the USB RF-Power-Meter-V5.0**
+**See, measure and record RF power with the USB RF-Power-Meter-V5.0**
 
 [![Release](https://img.shields.io/badge/download-latest_release-ff8c1a)](https://github.com/RichardstGG/RFPowerMeter/releases/latest)
 ![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-333)
@@ -19,7 +19,7 @@ English | [繁體中文](README.zh-TW.md)
 ![Live waveform of two pulses with markers, a sector and the calculated power](docs/images/live.png)
 
 RFPowerMeter is an unofficial replacement for the software that comes with the RF-Power-Meter-V5.0.
-Plug in the meter, start the program, and the readings open in your browser. Other devices on your network can open the same page.
+Plug in the meter, start the program, and the readings open in its window. If you want, other devices on your network can open them in a browser.
 
 ## Features
 
@@ -30,6 +30,7 @@ Plug in the meter, start the program, and the readings open in your browser. Oth
 - **Size limit**: choose 100 KB to 10 GB; the oldest data is deleted first
 - **CSV export** of the curve on screen
 - **Your layout**: drag the bars between panels to resize them
+- **Network sharing**: off by default; press **Share on network** and open the address it shows on a phone or another computer
 - **English and Traditional Chinese**: switch with the button in the top right corner
 
 ### Look back at what happened
@@ -57,13 +58,13 @@ On the Raspberry Pi (the AppImage does not run on it, so use the source):
 sudo apt install git python3-serial
 git clone https://github.com/RichardstGG/RFPowerMeter.git
 cd RFPowerMeter
-python3 -m rfpm --no-browser
+python3 -m rfpm --headless
 ```
 
 On your computer, open `http://raspberrypi.local:8080/`. If the name does not work, use the IP address that `hostname -I` shows on the Pi.
 
 - Recordings are saved on the Raspberry Pi, so they continue when you close the browser. Choose a limit that fits its SD card.
-- To keep it running after you close an SSH session, start it with `nohup python3 -m rfpm --no-browser &`.
+- To keep it running after you close an SSH session, start it with `nohup python3 -m rfpm --headless &`.
 - There is no password; use it only on a network you trust.
 
 ## Installation
@@ -72,7 +73,7 @@ On your computer, open `http://raspberrypi.local:8080/`. If the name does not wo
 
 1. Download `RFPowerMeter-…-windows-x64.exe` from the [latest release](https://github.com/RichardstGG/RFPowerMeter/releases/latest).
 2. Double-click it. If SmartScreen warns about an unknown publisher (the file is not signed), choose **More info → Run anyway**.
-3. If the firewall asks, allow private networks only if you want to open the page from other devices.
+3. The firewall may ask the first time you share on the network; allow private networks.
 
 ### Linux (x86_64)
 
@@ -84,14 +85,13 @@ For Debian 12, Ubuntu 22.04 and newer.
    sudo usermod -aG dialout $USER
    ```
 
-2. Download `RFPowerMeter-…-linux-x86_64.AppImage` from the [latest release](https://github.com/RichardstGG/RFPowerMeter/releases/latest) and run it in a terminal:
+2. Download `RFPowerMeter-…-linux-x86_64.AppImage` from the [latest release](https://github.com/RichardstGG/RFPowerMeter/releases/latest) and make it executable:
 
    ```sh
    chmod +x RFPowerMeter-*.AppImage
-   ./RFPowerMeter-*.AppImage
    ```
 
-   Press `Ctrl+C` to stop it.
+3. Double-click it. The program ends when you close its window.
 
 <details>
 <summary><b>Run from source</b> (Python 3.9 or newer)</summary>
@@ -100,16 +100,18 @@ For Debian 12, Ubuntu 22.04 and newer.
 git clone https://github.com/RichardstGG/RFPowerMeter.git
 cd RFPowerMeter
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements.txt -r requirements-window.txt
 .venv/bin/python -m rfpm
 ```
 
 On Windows:
 
 ```bat
-py -m pip install -r requirements.txt
+py -m pip install -r requirements.txt -r requirements-window.txt
 py -m rfpm
 ```
+
+`requirements-window.txt` is the window (Qt WebEngine, Python 3.10 or newer, about 300 MB). Without it the page opens in your browser.
 
 </details>
 
@@ -118,7 +120,7 @@ py -m rfpm
 > [!WARNING]
 > Do not exceed the maximum input power of your meter. Use a suitable attenuator when you measure a transmitter.
 
-1. Plug in the meter and start RFPowerMeter. Your browser opens <http://localhost:8080/>.
+1. Plug in the meter and start RFPowerMeter.
 2. Under **Data Set**, enter the frequency of your signal and press **Send**.
 3. If there is an attenuator or a long cable before the meter, enter the losses above **Calc Power**.
 4. Read the power, or press **REC** to start recording.
@@ -130,6 +132,7 @@ py -m rfpm
 | Find the peak in a range | **+ Sector**, then drag its edges |
 | Go back in a recording | Mouse wheel on the chart, or the slider below it |
 | Zoom a recording | **Time scale** in the Record panel |
+| Open it on another device | **Share on network**, then open the address shown |
 | Reset max and min | **CLEAR** |
 
 <details>
@@ -137,10 +140,10 @@ py -m rfpm
 
 | Option | Meaning |
 |---|---|
-| `--host 127.0.0.1` | Allow this computer only |
+| `--headless` | No window; share on the network from the start |
+| `--host 192.168.1.5` | Listen on this address only |
 | `--port 9000` | Use this port instead of the first free one from 8080 |
 | `--serial COM5` | Choose the serial port instead of finding the meter automatically |
-| `--no-browser` | Do not open the browser |
 
 </details>
 
@@ -155,19 +158,20 @@ On Linux, "Permission denied" means that your user is not in the `dialout` group
 </details>
 
 <details>
-<summary><b>How do I stop it? I started the AppImage with a double-click</b></summary>
+<summary><b>How do I stop it?</b></summary>
 
-Started that way it runs in the background without a window. Run `pkill -f 'RFPowerMeter.*AppImage'` in a terminal to stop it.
-If you closed the page, double-click the AppImage again: it opens the page of the one that is already running.
+Close the window. If it is recording or sharing, it asks first.
+With `--headless`, press `Ctrl+C` in the terminal, or run `pkill -f 'RFPowerMeter.*AppImage'` if it runs in the background.
 
 </details>
 
 <details>
 <summary><b>Can I open it from my phone or another computer?</b></summary>
 
-Yes: open `http://<IP of the computer with the meter>:8080/` on the same network.
+Yes: press **Share on network** and open the address shown next to the button in a browser on the same network. Sharing is off again after a restart.
+To share without a window, for example on a server, start the program with `--headless`.
 There is no password. Anyone who can open the page can change the settings of the meter and the recording limit, and lowering the limit can delete recorded data.
-On a network you do not trust, start it with `--host 127.0.0.1`.
+Do not share on a network you do not trust.
 
 </details>
 
