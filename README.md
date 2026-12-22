@@ -13,7 +13,9 @@ The waveform, markers and CSV stay raw.
 
 Record (REC) saves every received frame on the PC that runs the server, in `rfpm-records` in the home folder. The big chart then
 shows the recording (maximum and average power per frame); markers, sectors and CSV export work on it, and the mouse wheel or
-the slider under it goes back in time. "Show live wave" switches back. The time scale slider sets the length shown. Over the chosen limit (100 KB to 10 GB)
+the slider under it goes back in time. Stopping switches back to the live waveform; "Show record" and "Show live wave" switch by hand. The time scale slider sets the length shown,
+down to 100 us (10 us/div); ranges under 500 ms are drawn sample by sample, with a dashed line where the meter sent nothing. Time counts from the last press of REC.
+The meter sends 1 ms of data about every 150 ms at 500 KSa/s, so short ranges skip the blind time in between. Over the chosen limit (100 KB to 10 GB)
 the oldest data is deleted. 1 GB holds about 330,000 frames. File format: `rfpm/recorder.py`. Recording is off after a restart.
 
 Drag the bars between panels to resize them (double-click a bar, or press RESET, to restore the default).

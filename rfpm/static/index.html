@@ -132,6 +132,7 @@
       <div class="big" id="calcDbm">--.- dBm</div>
       <div class="row"><span class="mid" id="calcW">--</span>
         <select id="unit" aria-label="Calc power unit"><option>W</option><option>mW</option><option>uW</option><option>nW</option></select></div>
+      <div class="num" style="margin-top:8px">Max <span id="calcMax">--</span></div>
     </section>
     <div class="split" data-for="calcBox" data-sign="1" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize calc power" title="Drag to resize, double-click to reset"></div>
     <section class="sized" id="setBox">
@@ -156,7 +157,7 @@ const $ = id => document.getElementById(id);
 const DEFAULTS = { vpos: 10, scale: 10, trigOn: false, trig: -30,
   // markers (kind M, one x) and sectors (kind S, two x); x = fraction of the screen width
   items: [{ kind: "M", n: 1, x: [100 / 730] }, { kind: "M", n: 2, x: [400 / 730] }],
-  sizes: {}, att: 0, feed: 0, unit: "mW", recSpan: 2,
+  sizes: {}, att: 0, feed: 0, unit: "mW", recScale: 17,
   recItems: [] }; // like items, for the recording: x = unix time, so they stay on the data while it scrolls
 let ui = { ...structuredClone(DEFAULTS), ...JSON.parse(localStorage.getItem("rfpm") || "{}") };
 let TB = [], state = {}, frame = null, running = true;
@@ -214,8 +215,8 @@ function view() {
 // Times are us for the live waveform and unix seconds for the recording. Only lo..hi has been loaded.
 function curve() {
   if (recView) {
-    const w = recWindow();
-    return { t0: w.start, span: w.end - w.start, pts: rec ? rec.points : [], lo: rec ? rec.start : 0, hi: rec ? rec.end : 0, near: recGap(w) };
+    // the window of the loaded data, not the requested one: drawing old data at a new scale flashes
+    return { t0: rec ? rec.start : 0, span: rec ? rec.end - rec.start : 1, pts: rec ? rec.points : [], lo: rec ? rec.start : 0, hi: rec ? rec.end : 0, near: rec ? rec.gap : 1 };
   }
   const v = view(), pts = [];
   if (frame) for (let k = 0; k < v.n; k++) pts.push([k * v.usSample, frame.dbm[v.start + k]]);
@@ -256,11 +257,20 @@ function draw() {
   }
   for (const [col, color] of recView ? [[2, "#8f887f"], [1, "#ff8c1a"]] : [[1, "#ff8c1a"]]) {
     ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 2; ctx.beginPath();
-    c.pts.forEach((p, i) => {
-      if (i && p[0] - c.pts[i - 1][0] <= c.near) ctx.lineTo(px(p[0]), y(p[col]));
-      else { ctx.moveTo(px(p[0]), y(p[col])); ctx.fillRect(px(p[0]) - 1, y(p[col]) - 1, 2, 2); } // a lone point has no line
+    const blind = [], line = recView && rec ? [rec.before, ...c.pts, rec.after].filter(Boolean) : c.pts;
+    line.forEach((p, i) => {
+      const q = line[i - 1];
+      if (q && p[0] - q[0] <= c.near) ctx.lineTo(px(p[0]), y(p[col]));
+      else { ctx.moveTo(px(p[0]), y(p[col])); ctx.fillRect(px(p[0]) - 1, y(p[col]) - 1, 2, 2); // a lone point has no line
+        if (q && p[0] - q[0] <= 25) blind.push([q, p]);
+      }
     });
     ctx.stroke();
+    if (blind.length) { // dashed: the meter sent nothing in between; over 25 s it is a pause, no line at all
+      ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.beginPath();
+      for (const [q, p] of blind) { ctx.moveTo(px(q[0]), y(q[col])); ctx.lineTo(px(p[0]), y(p[col])); }
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
   }
   if (recView) {
     ctx.textAlign = "right";
@@ -270,7 +280,7 @@ function draw() {
     if (!c.pts.length) ctx.fillText(rec && rec.on ? "Waiting for data" : "No recorded data here", 50, 40);
   }
   const first = items().find(it => it.kind === "M");
-  const tenths = t => recView ? clock(t, c.span, 1) : fmtTime(t), usPer = recView ? 1e6 : 1;
+  const tenths = t => recView ? elapsed(t, c.span < 10 ? 6 : 1) : fmtTime(t), usPer = recView ? 1e6 : 1;
   for (const it of items()) {
     const isM = it.kind === "M", color = isM ? "#fff" : "#7ddc7d";
     let cells;
@@ -297,12 +307,15 @@ function draw() {
   ctx.fillStyle = "#161616"; ctx.fillRect(0, H, W, AXIS_H);
   ctx.fillStyle = "#aaa";
   const span = c.span, [div, unit] = span >= 1e6 ? [1e6, "s"] : span >= 1e3 ? [1e3, "ms"] : [1, "us"];
-  for (let i = 0; i <= 10; i += W < 700 ? 2 : 1) {
+  const digits = Math.max(0, Math.ceil(-Math.log10(span / 10) - 1e-9));
+  const label = i => recView && rec ? elapsed(c.t0 + i * span / 10, digits) : +(i * span / 10 / div).toFixed(3) + " " + unit;
+  const room = 1.5 * Math.max(ctx.measureText(label(0)).width, ctx.measureText(label(10)).width) + 12; // 1.5: the outer labels are not centred
+  for (let i = 0; i <= 10; i += [1, 2, 5].find(k => k * W / 10 >= room) || 10) {
     ctx.textAlign = i === 0 ? "left" : i === 10 ? "right" : "center";
-    ctx.fillText(recView ? clock(c.t0 + i * span / 10, span) : +(i * span / 10 / div).toFixed(3) + " " + unit, i * W / 10, H + 15);
+    ctx.fillText(label(i), i * W / 10, H + 15);
   }
   ctx.textAlign = "left";
-  $("tbLabel").textContent = recView ? (recEnd == null ? "Latest " : "History ") + fmtTime(span * 1e6)
+  $("tbLabel").textContent = recView ? (recEnd == null ? "Latest " : "History ") + (SPANS[ui.recScale][0] ? SPANS[ui.recScale][1] : fmtTime(span * 1e6))
     : fmtTime(span) + " - " + (1000 / c.v.usSample).toFixed(2) + " KSa/s";
 }
 let drawQueued = false;
@@ -416,11 +429,14 @@ cv.addEventListener("focus", redraw); cv.addEventListener("blur", redraw);
 const PER_W = { W: 1, mW: 1e3, uW: 1e6, nW: 1e9 };
 function drawCalc() {
   if (lastDbm == null) return;
-  const dbm = lastDbm + ui.att + ui.feed;
-  // from dBm, not the device's W value: that one only resolves 0.01 uW
-  const v = 10 ** ((dbm - 30) / 10) * PER_W[ui.unit];
-  $("calcDbm").textContent = fmtDbm(dbm);
-  $("calcW").textContent = v >= 1e7 ? v.toExponential(3) : v >= 1000 ? v.toFixed(1) : v.toPrecision(4);
+  const loss = ui.att + ui.feed;
+  const inUnit = dbm => { // from dBm, not the device's W value: that one only resolves 0.01 uW
+    const v = 10 ** ((dbm - 30) / 10) * PER_W[ui.unit];
+    return v >= 1e7 ? v.toExponential(3) : v >= 1000 ? v.toFixed(1) : v.toPrecision(4);
+  };
+  $("calcDbm").textContent = fmtDbm(lastDbm + loss);
+  $("calcW").textContent = inUnit(lastDbm + loss);
+  $("calcMax").textContent = stats ? fmtDbm(stats.maxDbm + loss) + " · " + inUnit(stats.maxDbm + loss) + " " + ui.unit : "--";
 }
 
 // ---- frames ----
@@ -430,7 +446,7 @@ function onFrame(f) {
   const last = f.dbm.length - 1;
   $("dbm").textContent = fmtDbm(f.dbm[last]);
   $("watt").textContent = fmtW(f.w[last]);
-  lastDbm = f.dbm[last]; drawCalc();
+  lastDbm = f.dbm[last];
   if (!stats) stats = { maxDbm: -Infinity, minDbm: Infinity, maxW: -Infinity, minW: Infinity };
   for (let i = 0; i <= last; i++) {
     stats.maxDbm = Math.max(stats.maxDbm, f.dbm[i]); stats.minDbm = Math.min(stats.minDbm, f.dbm[i]);
@@ -438,6 +454,7 @@ function onFrame(f) {
   }
   $("maxDbm").textContent = fmtDbm(stats.maxDbm); $("minDbm").textContent = fmtDbm(stats.minDbm);
   $("maxW").textContent = fmtW(stats.maxW); $("minW").textContent = fmtW(stats.minW);
+  drawCalc();
   redraw();
 }
 function onState(s) {
@@ -476,39 +493,40 @@ async function refreshPorts() {
 
 // ---- record: the server writes to its disk; this only shows and controls it ----
 let rec = null, recTimer = 0, recBusy = false, recAgain = false;
+let recForward = false; // direction of the last scroll step
 let recEnd = null; // right edge of the chart when looking at the past, null = follow the latest data
-const SPANS = [[10, "10 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"], [21600, "6 h"], [86400, "1 day"], [604800, "7 days"], [0, "All"]];
+// seconds across the chart, from the same 10 us/div as the live waveform
+const SPANS = [[1e-4, "100 us"], [2e-4, "200 us"], [5e-4, "500 us"], [1e-3, "1 ms"], [2e-3, "2 ms"], [5e-3, "5 ms"], [.01, "10 ms"], [.02, "20 ms"], [.05, "50 ms"],
+  [.1, "100 ms"], [.2, "200 ms"], [.5, "500 ms"], [1, "1 s"], [2, "2 s"], [5, "5 s"], [10, "10 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"], [21600, "6 h"], [86400, "1 day"], [604800, "7 days"], [0, "All"]];
 const fmtBytes = b => b >= 1e9 ? +(b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? +(b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB";
-function clock(t, span, digits = 0) { // the date only when the chart covers a day or more
-  const p2 = n => String(n).padStart(2, "0"), d = new Date(t * 1000), hm = p2(d.getHours()) + ":" + p2(d.getMinutes());
-  const day = p2(d.getMonth() + 1) + "/" + p2(d.getDate()) + " ";
-  const sec = ":" + p2(d.getSeconds()) + (digits ? "." + Math.floor(d.getMilliseconds() / 100) : "");
-  return span >= 86400 ? day + hm + (digits ? sec : "") : hm + sec;
+function elapsed(t, digits) { // time since REC was pressed; data from before that is negative
+  const e = t - rec.began, n = Math.round(Math.abs(e) * 10 ** digits), sec = Math.floor(n / 10 ** digits);
+  const p2 = n => String(n).padStart(2, "0"), h = Math.floor(sec / 3600);
+  return (e < 0 && n ? "-" : "") + (h ? h + ":" : "") + p2(Math.floor(sec / 60) % 60) + ":" + p2(sec % 60) + (digits ? "." + String(n % 10 ** digits).padStart(digits, "0") : "");
 }
 function recWindow() {
   if (!rec) return { start: 0, end: 1 };
-  const span = SPANS[ui.recSpan][0];
+  const span = SPANS[ui.recScale][0];
   if (!span) return { start: Math.min(rec.first, rec.last - 1), end: rec.last };
   const end = recEnd == null ? rec.last : recEnd;
   return { start: end - span, end };
 }
-// no line across a pause; the slowest timebase sends a frame every 8 s
-const recGap = w => Math.max(25, 2 * (w.end - w.start) / 1200);
-function scrollRec(end) {
-  const span = SPANS[ui.recSpan][0];
+function scrollRec(end, forward = false) {
+  recForward = forward;
+  const span = SPANS[ui.recScale][0];
   if (!rec || !span) return;
   recEnd = end >= rec.last || rec.last - rec.first <= span ? null : Math.max(rec.first + span, end);
   syncPan(); redraw(); pollRec();
 }
 function syncPan() {
-  const pan = $("recPan"), span = SPANS[ui.recSpan][0];
+  const pan = $("recPan"), span = SPANS[ui.recScale][0];
   pan.hidden = !recView;
   pan.disabled = !rec || !span || rec.last - rec.first <= span;
   if (pan.disabled) { pan.min = 0; pan.max = 1; pan.step = 1; pan.value = 1; return; }
   if (recEnd != null && recEnd < rec.first) recEnd = rec.first + span; // that part has been deleted by now
   pan.min = rec.first + span; pan.max = rec.last; pan.step = Math.min(span, pan.max - pan.min) / 20;
   pan.value = recEnd == null ? rec.last : recEnd;
-  pan.setAttribute("aria-valuetext", recEnd == null ? "Latest" : clock(recEnd, 86400));
+  pan.setAttribute("aria-valuetext", recEnd == null ? "Latest" : elapsed(recEnd, 1));
 }
 function setView(on) {
   recView = on;
@@ -524,18 +542,19 @@ async function pollRec() {
   recBusy = true;
   let next = 5000;
   try {
-    const r = await fetch("/api/record?span=" + SPANS[ui.recSpan][0] + (recEnd == null ? "" : "&end=" + recEnd)), j = await r.json();
+    const r = await fetch("/api/record?span=" + SPANS[ui.recScale][0] + (recEnd == null ? "" : "&end=" + recEnd + "&forward=" + +recForward)), j = await r.json();
     if (!r.ok) throw new Error(j.error);
     if (j.error && j.error !== (rec && rec.error)) showErr("Recording stopped: " + j.error);
-    const started = j.on && !(rec && rec.on);
+    const started = j.on && !(rec && rec.on), stopped = !j.on && rec && rec.on;
     rec = j;
+    if (recEnd != null && !recAgain) recEnd = rec.end; // the server skips the blind time between frames
     if (!$("recLimit").options.length) $("recLimit").innerHTML = rec.limits.map(n => `<option value="${n}">${fmtBytes(n)}</option>`).join("");
     if (document.activeElement !== $("recLimit")) $("recLimit").value = rec.limit;
     $("recBtn").textContent = rec.on ? "STOP REC" : "REC";
     $("recBtn").classList.toggle("on", rec.on); $("recBtn").setAttribute("aria-pressed", rec.on);
     $("recUsed").textContent = "Used " + fmtBytes(rec.used); $("recUsed").title = "Saved in " + rec.folder;
-    if (started) setView(true); else { syncPan(); redraw(); }
-    if (rec.on) next = Math.min(10000, Math.max(1000, (rec.end - rec.start) / 1200 * 1000));
+    if (started || stopped) setView(started); else { syncPan(); redraw(); }
+    if (rec.on) next = Math.min(10000, Math.max(rec.end - rec.start <= 5 && recEnd == null ? 250 : 1000, (rec.end - rec.start) / 1200 * 1000));
   } catch { /* server gone: the status in the header says so; keep trying */ }
   recBusy = false;
   if (recAgain) { recAgain = false; pollRec(); } else recTimer = setTimeout(pollRec, next);
@@ -544,7 +563,7 @@ cv.addEventListener("wheel", e => { // up = back in time
   if (!recView) return;
   e.preventDefault();
   const w = recWindow(), px = (e.deltaY + e.deltaX) * (e.deltaMode ? 33 : 1);
-  scrollRec(w.end + px / 1000 * (w.end - w.start));
+  scrollRec(w.end + px / 1000 * (w.end - w.start), px > 0);
 }, { passive: false });
 const setRec = body => api("/api/record", body).catch(() => {}).then(pollRec);
 
@@ -552,10 +571,24 @@ const setRec = body => api("/api/record", body).catch(() => {}).then(pollRec);
 function syncInputs() {
   $("vpos").value = ui.vpos; $("scale").value = ui.scale; $("trigOn").checked = ui.trigOn; $("trig").value = ui.trig;
   $("att").value = ui.att; $("feed").value = ui.feed; $("unit").value = ui.unit;
-  $("recSpan").max = SPANS.length - 1; $("recSpan").value = ui.recSpan; showSpan();
+  $("recSpan").max = SPANS.length - 1; $("recSpan").value = ui.recScale; showSpan();
 }
 $("vpos").onchange = e => { ui.vpos = +e.target.value || 0; save(); redraw(); };
-$("scale").onchange = e => { ui.scale = +e.target.value; save(); redraw(); };
+function fitTop() { // after a scale change: move V-Position so the curve is on screen
+  const pts = curve().pts, h = 10 * ui.scale;
+  if (!pts.length) return;
+  let lo = Infinity, hi = -Infinity;
+  for (const p of pts) { lo = Math.min(lo, p[1], p[2] ?? p[1]); hi = Math.max(hi, p[1]); }
+  const fits = top => hi <= top && lo >= top - h;
+  if (fits(DEFAULTS.vpos)) ui.vpos = DEFAULTS.vpos;
+  else if (hi - lo > h) ui.vpos = Math.ceil(hi / ui.scale) * ui.scale; // cannot fit: show the peaks
+  else if (!fits(ui.vpos)) {
+    const top = Math.ceil(((hi + lo) / 2 + h / 2) / ui.scale) * ui.scale;
+    ui.vpos = fits(top) ? top : hi;
+  }
+  $("vpos").value = ui.vpos;
+}
+$("scale").onchange = e => { ui.scale = +e.target.value; fitTop(); save(); redraw(); };
 $("trigOn").onchange = e => { ui.trigOn = e.target.checked; save(); redraw(); };
 $("trig").onchange = e => { ui.trig = +e.target.value; save(); redraw(); };
 for (const k of ["att", "feed"]) {
@@ -563,8 +596,15 @@ for (const k of ["att", "feed"]) {
   $(k).onchange = e => { e.target.value = ui[k]; }; // show the value in use after bad or negative input
 }
 $("unit").onchange = e => { ui.unit = e.target.value; save(); drawCalc(); };
-const showSpan = () => { $("recSpanLabel").textContent = SPANS[ui.recSpan][1]; $("recSpan").setAttribute("aria-valuetext", SPANS[ui.recSpan][1]); };
-$("recSpan").oninput = e => { ui.recSpan = +e.target.value; save(); showSpan(); syncPan(); redraw(); pollRec(); };
+const showSpan = () => { $("recSpanLabel").textContent = SPANS[ui.recScale][1]; $("recSpan").setAttribute("aria-valuetext", SPANS[ui.recScale][1]); };
+$("recSpan").oninput = e => {
+  // looking at the past: zoom around the selected marker or sector peak if it is on screen, else the middle of the data
+  const c = curve(), it = recView && active.item, xs = it ? [...it.x].sort((a, b) => a - b) : [];
+  const p = xs.length === 2 ? sectorPeak(...xs, c) : xs.length ? pointAt(xs[0], c) : null;
+  const at = p && p[0] >= c.lo && p[0] <= c.hi ? p[0] : c.pts.length ? (c.pts[0][0] + c.pts[c.pts.length - 1][0]) / 2 : (c.lo + c.hi) / 2;
+  ui.recScale = +e.target.value; save();
+  if (recEnd != null) { const span = SPANS[ui.recScale][0]; recEnd = Math.min(rec.last, Math.max(rec.first + span, at + span / 2)); recForward = false; }
+  showSpan(); syncPan(); redraw(); pollRec(); };
 $("recPan").oninput = e => { const p = e.target; scrollRec(+p.value > p.max - p.step ? Infinity : +p.value); };
 $("viewBtn").onclick = () => { setView(!recView); pollRec(); };
 $("recBtn").onclick = () => setRec({ on: !(rec && rec.on) });
@@ -579,19 +619,23 @@ $("runBtn").onclick = () => {
   running = !running;
   $("runBtn").textContent = running ? "STOP" : "RUN";
   $("runBtn").classList.toggle("stopped", !running);
-  if (recView && rec) { recEnd = running ? null : recWindow().end; syncPan(); redraw(); pollRec(); } // hold the chart, or back to the latest
+  if (recView && rec) { recEnd = running ? null : rec.end; syncPan(); redraw(); pollRec(); } // hold the chart, or back to the latest
 };
-$("resetBtn").onclick = () => { ui = { ...structuredClone(DEFAULTS), att: ui.att, feed: ui.feed, recSpan: ui.recSpan }; recEnd = null; /* losses describe the setup, not the display */ save(); syncInputs(); applySizes(); renderItems(); api("/api/timebase", { step: 1 }).catch(() => {}); redraw(); };
-$("clearBtn").onclick = () => { stats = null; ["maxDbm", "minDbm", "maxW", "minW"].forEach(id => $(id).textContent = "--"); };
+$("resetBtn").onclick = () => { ui = { ...structuredClone(DEFAULTS), att: ui.att, feed: ui.feed, recScale: ui.recScale }; recEnd = null; /* losses describe the setup, not the display */ save(); syncInputs(); applySizes(); renderItems(); api("/api/timebase", { step: 1 }).catch(() => {}); redraw(); };
+$("clearBtn").onclick = () => { stats = null; ["maxDbm", "minDbm", "maxW", "minW"].forEach(id => $(id).textContent = "--"); drawCalc(); };
 $("refreshBtn").onclick = () => refreshPorts().catch(() => {});
 $("connBtn").onclick = () => (state.connected ? api("/api/disconnect", {}) : api("/api/connect", { port: $("port").value })).catch(() => {});
 $("sendBtn").onclick = () => api("/api/set", { freq: +$("freq").value, offset: +$("offset").value }).catch(() => {});
 $("readBtn").onclick = () => api("/api/read", {}).catch(() => {});
+const localTime = t => { // with us, which Date cannot hold
+  const sec = Math.floor(t), d = new Date(sec * 1000);
+  return new Date(sec * 1000 - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " ") + (t - sec).toFixed(6).slice(1);
+};
 $("exportBtn").onclick = () => {
-  const w = recWindow(), shown = recView && rec ? rec.points.filter(p => p[0] >= w.start && p[0] <= w.end) : [];
+  const shown = recView && rec ? rec.points.filter(p => p[0] >= rec.start && p[0] <= rec.end) : [];
   if (recView ? !shown.length : !frame) return showErr("No data to export");
-  const v = view(), rows = [recView ? "time,max_dBm,avg_dBm" : "index,time_us,dBm,W"];
-  if (recView) for (const [t, max, avg] of shown) rows.push([new Date(t * 1000 - new Date(t * 1000).getTimezoneOffset() * 60000).toISOString().slice(0, -1).replace("T", " "), max, avg].join(","));
+  const v = view(), rows = [recView ? "time,elapsed_s,max_dBm,avg_dBm" : "index,time_us,dBm,W"];
+  if (recView) for (const [t, max, avg] of shown) rows.push([localTime(t), (t - rec.began).toFixed(6), max, avg].join(","));
   else for (let k = 0; k < v.n; k++) rows.push([k, k * v.usSample, frame.dbm[v.start + k], frame.w[v.start + k]].join(","));
   const d = new Date(), p = x => String(x).padStart(2, "0");
   const name = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.csv`;

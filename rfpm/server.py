@@ -45,7 +45,7 @@ def make_handler(meter, recorder):
             elif urlsplit(self.path).path == "/api/record":
                 try:
                     query = {k: float(v[0]) for k, v in parse_qs(urlsplit(self.path).query).items()}
-                    self._send(200, {**recorder.status(), **recorder.points(query.get("span", 0), query.get("end"))})
+                    self._send(200, {**recorder.status(), **recorder.points(query.get("span", 0), query.get("end"), query.get("forward", 0) > 0)})
                 except ValueError as e:
                     self._send(400, {"error": str(e)})
             elif self.path == "/api/events":

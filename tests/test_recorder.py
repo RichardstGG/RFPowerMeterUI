@@ -1,3 +1,4 @@
+import random
 import tempfile
 import time
 import unittest
@@ -29,7 +30,7 @@ class RecorderTest(unittest.TestCase):
             self.assertLessEqual(self.disk(), 100_000)
         self.assertEqual(self.disk(), self.rec.status()["used"])
         pts = self.rec.points(0)["points"]
-        self.assertEqual(pts[-1][0], 1199)
+        self.assertAlmostEqual(pts[-1][0], 1199, places=2)
         self.assertGreater(pts[0][0], 1160)
         self.assertGreater(len(pts), 25)
 
@@ -48,18 +49,71 @@ class RecorderTest(unittest.TestCase):
         for i in range(1000):
             self.rec.add(frame(1000 + i, 10.0 if i == 501 else -60.0))
         pts = self.rec.points(0, n=10)["points"]
-        self.assertEqual(len(pts), 10)
+        self.assertIn(len(pts), range(5, 12))
         self.assertEqual(max(p[1] for p in pts), 10.0)
-        self.assertAlmostEqual(max(p[2] for p in pts), -10, delta=0.1)  # 1 of 100 frames at 10 mW
-        self.assertEqual([p[0] for p in pts if p[1] == 10.0], [1501])
-        self.assertEqual(self.rec.points(9.5)["points"][0][0], 1990)
+        self.assertAlmostEqual(max(p[2] for p in pts), -10, delta=1.2)  # 1 of 100 to 128 frames at 10 mW
+        self.assertEqual([round(p[0]) for p in pts if p[1] == 10.0], [1501])
+
+    def test_curve_does_not_change_while_following(self):
+        rnd = random.Random(1)
+        for i in range(3000):
+            self.rec.add(frame(1000 + i * 0.15, round(rnd.uniform(-60, -50), 1)))
+        for span in (300, 0):
+            before = self.rec.points(span, n=100)
+            for i in range(5):
+                self.rec.add(frame(self.rec.points(0)["last"] + 0.15))
+            after = self.rec.points(span, n=100)
+            old = [p for p in before["points"] if p[0] > after["start"]][1:-1]
+            self.assertGreater(len(old), 40)
+            self.assertEqual([p for p in old if p not in after["points"]], [])
 
     def test_window_in_the_past(self):
         for i in range(100):
             self.rec.add(frame(1000 + i))
-        r = self.rec.points(10, end=1050)
-        self.assertEqual([p[0] for p in r["points"]], list(range(1040, 1051)))
-        self.assertEqual((r["start"], r["end"], r["first"], r["last"]), (1040, 1050, 1000, 1099))
+        r = self.rec.points(10, end=1050.5)
+        self.assertEqual(sorted({round(p[0]) for p in r["points"]}), list(range(1041, 1051)))
+        self.assertEqual((r["start"], r["end"]), (1040.5, 1050.5))
+        self.assertAlmostEqual(r["last"], 1099, places=6)
+        self.assertAlmostEqual(r["first"], 1000 - 499 * 2e-6, places=6)
+
+    def test_short_window_shows_single_samples(self):
+        ev = frame(1000)
+        ev["dbm"] = [-60.0] * 480 + [5.0] + [-60.0] * 19
+        self.rec.add(ev)
+        self.assertAlmostEqual(self.rec._segs[0].t[0], 1000 - 19 * 2e-6, places=6)  # the long view knows the exact peak time
+        self.rec.add(frame(1001))
+        r = self.rec.points(100e-6, end=1000)
+        self.assertAlmostEqual(len(r["points"]), 50, delta=1)
+        self.assertAlmostEqual(max(r["points"], key=lambda p: p[1])[0], 1000 - 19 * 2e-6, places=6)
+        self.assertLess(r["gap"], 1e-4)  # no line across the time between frames
+
+    def test_short_window_between_frames_moves_to_data(self):
+        for t in (1000, 1001, 1002):
+            self.rec.add(frame(t))
+        self.assertAlmostEqual(self.rec.points(100e-6, end=1001.5)["end"], 1001, places=6)
+        r = self.rec.points(100e-6, end=1001.5, forward=True)
+        self.assertAlmostEqual(r["start"], 1002 - 499 * 2e-6, places=6)
+        self.assertGreater(len(r["points"]), 45)
+
+    def test_one_second_is_a_curve_of_frames(self):
+        for i in range(40):
+            self.rec.add(frame(1000 + i * 0.15))
+        for span in (0.5, 1, 2):
+            r = self.rec.points(span, end=1003)
+            self.assertAlmostEqual(len(r["points"]), span / 0.15, delta=1.5)
+            self.assertGreater(r["gap"], 0.15)  # the points are joined
+            self.assertLess(r["before"][0], r["start"])
+            self.assertGreater(r["after"][0], r["end"])
+        r = self.rec.points(0.01, end=1003)  # detail: the neighbours are the frames on both sides
+        self.assertGreater(len(r["points"]), 50)
+        self.assertAlmostEqual(r["before"][0], 1002.85, places=5)
+        self.assertAlmostEqual(r["after"][0], 1003.15 - 499 * 2e-6, places=5)
+
+    def test_start_time_survives_reload(self):
+        self.rec.configure({"on": True})
+        self.rec.configure({"on": False})
+        self.rec.configure({"limit": 1_000_000})
+        self.assertAlmostEqual(Recorder(Meter(), self.dir).began, time.time(), delta=5)
 
     def test_file_format(self):
         self.rec.add(frame(1000))
