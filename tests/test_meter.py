@@ -1,6 +1,6 @@
 import unittest
 
-from rfpm.meter import FRAME_SAMPLES, parse, set_cmd, timebase_cmd
+from rfpm.meter import FRAME_SAMPLES, Meter, parse, set_cmd, timebase_cmd
 
 
 def frame(sample=b"-39200011u", n=FRAME_SAMPLES):
@@ -55,6 +55,20 @@ class CommandTest(unittest.TestCase):
 
     def test_timebase_cmd(self):
         self.assertEqual([timebase_cmd(s) for s in (1, 4, 5, 12, 21)], ["K01", "K01", "K02", "K09", "K18"])
+
+
+class ReaderTest(unittest.TestCase):
+    def test_closing_during_a_read_ends_quietly(self):
+        meter = Meter()
+
+        class Port:
+            in_waiting = 0
+
+            def read(self, n):
+                meter._ser = None  # disconnect() from another thread
+                raise TypeError("'NoneType' object cannot be interpreted as an integer")
+        meter._ser = port = Port()
+        meter._reader(port)
 
 
 if __name__ == "__main__":
