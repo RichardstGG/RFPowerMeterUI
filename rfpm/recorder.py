@@ -158,7 +158,9 @@ class Recorder:
     def add(self, ev):
         """Store one frame. The caller holds the lock."""
         if not self._cur:
-            self._cur = Segment(self.folder / str(time.time_ns()))
+            # names must be new and in order, also with a coarse clock (Windows) or one that was set back
+            newest = int(self._segs[-1].idx.stem) if self._segs else 0
+            self._cur = Segment(self.folder / str(max(time.time_ns(), newest + 1)))
             self._segs.append(self._cur)
         self._cur.append(ev["t"], TIMEBASES[self.meter.state["timebase"] - 1][1], ev["dbm"], ev["w"])
         if self._cur.size >= self.limit / SEGMENTS:

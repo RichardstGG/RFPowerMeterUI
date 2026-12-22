@@ -3,6 +3,7 @@ import tempfile
 import time
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from rfpm.meter import FRAME_SAMPLES, Meter
 from rfpm.recorder import FRAME_BYTES, Recorder
@@ -114,6 +115,13 @@ class RecorderTest(unittest.TestCase):
         self.rec.configure({"on": False})
         self.rec.configure({"limit": 1_000_000})
         self.assertAlmostEqual(Recorder(Meter(), self.dir).began, time.time(), delta=5)
+
+    def test_segment_names_with_a_coarse_clock(self):
+        self.rec.configure({"limit": 100_000})
+        with mock.patch("rfpm.recorder.time.time_ns", return_value=1797908590998558000):
+            for i in range(10):
+                self.rec.add(frame(1000 + i))
+        self.assertEqual([round(s.t[0]) for s in Recorder(Meter(), self.dir)._segs], [1000, 1002, 1004, 1006, 1008])
 
     def test_file_format(self):
         self.rec.add(frame(1000))
