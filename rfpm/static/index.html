@@ -58,6 +58,7 @@
   button:hover { border-color:var(--accent); color:var(--accent); }
   #runBtn.stopped { background:var(--accent); border-color:var(--accent); color:#000; font-weight:600; }
   #err { color:var(--error); min-height:1.4em; }
+  #licenses { margin-left:auto; color:var(--muted); font-size:12px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   @media (max-width: 900px) { /* stacked, page scrolls, panels at natural size */
     body { height:auto; }
@@ -78,6 +79,7 @@
   <button id="connBtn">Connect</button>
   <span id="status" role="status">Disconnected</span>
   <span id="err" role="alert"></span>
+  <a id="licenses" href="/licenses" target="_blank">Licenses</a>
 </header>
 <main>
   <div class="col fill" id="left">

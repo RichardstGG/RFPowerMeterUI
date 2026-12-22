@@ -12,6 +12,7 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt pyinstaller
       - run: python -m unittest
+      - run: python packaging/licenses.py
       - run: pyinstaller --onefile --name RFPowerMeter --paths . --add-data "rfpm/static;rfpm/static" rfpm/__main__.py
       - name: Smoke test the exe (no meter attached)
         shell: pwsh
@@ -22,6 +23,10 @@ jobs:
           if ($page.Content -notmatch 'USB RF Power Meter') { throw 'page not served' }
           $state = Invoke-RestMethod http://127.0.0.1:8099/api/state
           if ($state.timebases.Count -ne 21) { throw 'bad /api/state' }
+          $licenses = (Invoke-WebRequest http://127.0.0.1:8099/licenses -UseBasicParsing).Content
+          foreach ($name in 'Apache License', 'Chris Liechti', 'PYTHON SOFTWARE FOUNDATION', 'OpenSSL', 'Bootloader') {
+            if ($licenses -notmatch $name) { throw "license missing: $name" }
+          }
           Stop-Process $p
       - uses: actions/upload-artifact@v4
         with:
@@ -36,7 +41,13 @@ jobs:
           python-version: "3.12"
       - run: pip install -r requirements.txt pyinstaller
       - run: python -m unittest
+      - run: python packaging/licenses.py
       - run: pyinstaller --onedir --name RFPowerMeter --paths . --add-data "rfpm/static:rfpm/static" rfpm/__main__.py
+      - name: Check that the license list covers every bundled library
+        run: |
+          libs=$(cd dist/RFPowerMeter/_internal && ls -d lib*.so* | grep -v libpython | tr '\n' ' ')
+          echo "$libs"
+          test "$libs" = 'libbz2.so.1.0 libcrypto.so.3 libffi.so.8 liblzma.so.5 libssl.so.3 libz.so.1 '
       - name: Build the AppImage
         run: |
           curl -fsSLO https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
@@ -57,6 +68,10 @@ jobs:
           sleep 8
           curl -fsS http://127.0.0.1:8099/ | grep -q 'USB RF Power Meter'
           curl -fsS http://127.0.0.1:8099/api/state | python -c 'import json,sys; assert len(json.load(sys.stdin)["timebases"]) == 21'
+          curl -fsS http://127.0.0.1:8099/licenses > licenses.txt
+          for name in 'Apache License' 'Chris Liechti' 'PYTHON SOFTWARE FOUNDATION' 'Bootloader' 'probonopd' 'libssl3' 'libffi8' 'libbz2-1.0' 'liblzma5' 'zlib1g'; do
+            grep -q "$name" licenses.txt || { echo "license missing: $name"; exit 1; }
+          done
           kill %1
       - uses: actions/upload-artifact@v4
         with:
