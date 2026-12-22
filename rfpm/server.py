@@ -1,7 +1,9 @@
 """HTTP UI and JSON/SSE API around one Meter, shared by every browser on the LAN."""
 import argparse
 import json
+import os
 import queue
+import sys
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -111,6 +113,11 @@ def main():
     url = "http://%s:%d/" % ("localhost" if args.host == "0.0.0.0" else args.host, args.port)
     print("open", url, flush=True)
     if not args.no_browser:
+        if getattr(sys, "frozen", False) and sys.platform == "linux":
+            # PyInstaller points this at its own libraries, which can stop the browser from starting
+            os.environ.pop("LD_LIBRARY_PATH", None)
+            if "LD_LIBRARY_PATH_ORIG" in os.environ:
+                os.environ["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH_ORIG"]
         webbrowser.open(url)  # returns False without error when no browser is available
     try:
         server.serve_forever()

@@ -64,8 +64,16 @@ while the device saves settings, and commands right after opening the port are i
 python3 -m unittest
 ```
 
-## Windows exe
+## Packages
 
-GitHub Actions (`.github/workflows/build-windows.yml`) builds `RFPowerMeter.exe` with PyInstaller on every push,
-smoke-tests it, and uploads it as the `RFPowerMeter-windows` artifact of the run.
-Double-click the exe; it opens http://localhost:8080/ in the default browser. Command-line options are the same as above.
+GitHub Actions (`.github/workflows/build.yml`) builds and smoke-tests both on every push and uploads them as artifacts of the run;
+released ones are on the Releases page. They need no Python. Command-line options are the same as above.
+
+- Windows: double-click `RFPowerMeter.exe`; it opens http://localhost:8080/ in the default browser.
+- Linux x86_64 (glibc 2.35 or newer: Debian 12, Ubuntu 22.04): run it in a terminal, Ctrl+C stops it.
+  The `dialout` group is needed as above.
+
+```sh
+chmod +x RFPowerMeter-x86_64.AppImage
+./RFPowerMeter-x86_64.AppImage
+```
