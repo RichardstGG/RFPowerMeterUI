@@ -1,79 +1,173 @@
+<div align="center">
+
+<img src="packaging/rfpowermeter.svg" width="96" alt="">
+
 # RFPowerMeter
 
-Host software for the **RF-Power-Meter-V5.0** USB RF power meter (STM32 virtual COM port, USB ID `0483:5740`).
-It runs a small web server: open the page from this PC or any browser on the LAN.
+**See, measure and record RF power in your browser with the USB RF-Power-Meter-V5.0**
 
-Features (the vendor's Windows tool and more): live dBm / W reading, max/min with CLEAR,
-waveform with Time/div (21 steps, sets the device sample rate), V-Position, Scale, trigger level,
-STOP/RUN, markers (time, dBm, difference to the first marker), sectors (peak power and its time), frequency/offset Send/Read,
-CSV export of the waveform on screen.
+[![Release](https://img.shields.io/badge/download-latest_release-ff8c1a)](https://github.com/RichardstGG/RFPowerMeter/releases/latest)
+![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20Linux-333)
+[![Build](https://github.com/RichardstGG/RFPowerMeter/actions/workflows/build.yml/badge.svg?branch=main)](https://github.com/RichardstGG/RFPowerMeter/actions/workflows/build.yml)
 
-Calc Power = Raw Power + attenuator + feeder loss (dB), shown in dBm and W/mW/uW/nW.
-The waveform, markers and CSV stay raw.
+English | [繁體中文](README.zh-TW.md)
 
-Record (REC) saves every received frame on the PC that runs the server, in `rfpm-records` in the home folder. The big chart then
-shows the recording (maximum and average power per frame); markers, sectors and CSV export work on it, and the mouse wheel or
-the slider under it goes back in time. Stopping switches back to the live waveform; "Show record" and "Show live wave" switch by hand. The time scale slider sets the length shown,
-down to 100 us (10 us/div); ranges under 500 ms are drawn sample by sample, with a dashed line where the meter sent nothing. Time counts from the last press of REC.
-The meter sends 1 ms of data about every 150 ms at 500 KSa/s, so short ranges skip the blind time in between. Over the chosen limit (100 KB to 10 GB)
-the oldest data is deleted. 1 GB holds about 330,000 frames. File format: `rfpm/recorder.py`. Recording is off after a restart.
+[Features](#features) • [Installation](#installation) • [Quick start](#quick-start) • [FAQ](#faq)
 
-Drag the bars between panels to resize them (double-click a bar, or press RESET, to restore the default).
-Sizes are remembered per browser.
+</div>
 
-## Run
+![Live waveform of two pulses with markers, a sector and the calculated power](docs/images/live.png)
 
-Needs Python 3.9+ and pyserial.
+RFPowerMeter is an unofficial replacement for the software that comes with the RF-Power-Meter-V5.0.
+Plug in the meter, start the program, and the readings open in your browser. Other devices on your network can open the same page.
 
-Debian:
+## Features
+
+- **Live waveform**: 10 us to 500 ms per division, with trigger, adjustable scale and position
+- **Real power behind an attenuator**: enter the attenuator and feeder loss, read the result in dBm and W, mW, uW or nW
+- **Markers and sectors**: measure the time between two points, or find the peak power within a range
+- **Recording**: save hours or days of data to disk, scroll back through it and zoom in to 100 us
+- **Size limit**: choose 100 KB to 10 GB; the oldest data is deleted first
+- **CSV export** of the curve on screen
+- **Your layout**: drag the bars between panels to resize them
+
+### Look back at what happened
+
+Press **REC** and the main chart shows the recording. Sectors find the peak of each transmission for you.
+
+![Five-minute recording with three transmissions and the peak of two sectors](docs/images/record.png)
+
+<sub>The screenshots show simulated signals.</sub>
+
+## Installation
+
+### Windows 10 / 11
+
+1. Download `RFPowerMeter-…-windows-x64.exe` from the [latest release](https://github.com/RichardstGG/RFPowerMeter/releases/latest).
+2. Double-click it. If SmartScreen warns about an unknown publisher (the file is not signed), choose **More info → Run anyway**.
+3. If the firewall asks, allow private networks only if you want to open the page from other devices.
+
+### Linux (x86_64)
+
+For Debian 12, Ubuntu 22.04 and newer.
+
+1. Allow your user to use serial devices. Do this once, then log out and back in:
+
+   ```sh
+   sudo usermod -aG dialout $USER
+   ```
+
+2. Download `RFPowerMeter-…-linux-x86_64.AppImage` from the [latest release](https://github.com/RichardstGG/RFPowerMeter/releases/latest) and run it in a terminal:
+
+   ```sh
+   chmod +x RFPowerMeter-*.AppImage
+   ./RFPowerMeter-*.AppImage
+   ```
+
+   Press `Ctrl+C` to stop it.
+
+<details>
+<summary><b>Run from source</b> (Python 3.9 or newer)</summary>
 
 ```sh
-sudo apt install python3-serial      # or: pip install -r requirements.txt
-sudo usermod -aG dialout $USER       # once, then log out and in again
-python3 -m rfpm
+git clone https://github.com/RichardstGG/RFPowerMeter.git
+cd RFPowerMeter
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+.venv/bin/python -m rfpm
 ```
 
-Windows 10/11 (the inbox USB serial driver works; the vendor's VCP driver is only needed on older Windows):
+On Windows:
 
 ```bat
 py -m pip install -r requirements.txt
 py -m rfpm
 ```
 
-Then open http://localhost:8080/ (other PCs: `http://<this-pc-ip>:8080/`).
-On Windows allow Python through the firewall for private networks when asked.
+</details>
 
-The page opens in the default browser on start.
+## Quick start
 
-Options: `--port 8080` (HTTP port), `--host 127.0.0.1` (this PC only), `--serial COM5` (skip auto-detect),
-`--no-browser` (do not open a browser, e.g. when running as a service).
+> [!WARNING]
+> Do not exceed the maximum input power of your meter. Use a suitable attenuator when you measure a transmitter.
 
-There is no login: anyone on the network who can reach the port can change the meter's settings
-and the recording limit, which can delete recorded data.
-Use `--host 127.0.0.1` on untrusted networks.
+1. Plug in the meter and start RFPowerMeter. Your browser opens <http://localhost:8080/>.
+2. Under **Data Set**, enter the frequency of your signal and press **Send**.
+3. If there is an attenuator or a long cable before the meter, enter the losses above **Calc Power**.
+4. Read the power, or press **REC** to start recording.
 
-## Protocol notes
+| To do this | Do that |
+|---|---|
+| Freeze the chart | **STOP**; **RUN** continues |
+| Measure between two points | **+ Marker**, then drag the lines on the chart |
+| Find the peak in a range | **+ Sector**, then drag its edges |
+| Go back in a recording | Mouse wheel on the chart, or the slider below it |
+| Zoom a recording | **Time scale** in the Record panel |
+| Reset max and min | **CLEAR** |
 
-See the docstring in `rfpm/meter.py`. Things the vendor's sheet does not say, found by testing the device:
-the timebase command `K01`..`K18`, a minimum gap of about 0.25 s between commands, about 1.5 s after `A...`
-while the device saves settings, and commands right after opening the port are ignored.
+<details>
+<summary><b>Command-line options</b></summary>
 
-## Test
+| Option | Meaning |
+|---|---|
+| `--host 127.0.0.1` | Allow this computer only |
+| `--port 9000` | Use another port than 8080 |
+| `--serial COM5` | Choose the serial port instead of finding the meter automatically |
+| `--no-browser` | Do not open the browser |
 
-```sh
-python3 -m unittest
-```
+</details>
 
-## Packages
+## FAQ
 
-GitHub Actions (`.github/workflows/build.yml`) builds and smoke-tests both on every push and uploads them as artifacts of the run;
-released ones are on the Releases page. They need no Python. Command-line options are the same as above.
+<details>
+<summary><b>The meter is not found</b></summary>
 
-- Windows: double-click `RFPowerMeter.exe`; it opens http://localhost:8080/ in the default browser.
-- Linux x86_64 (glibc 2.35 or newer: Debian 12, Ubuntu 22.04): run it in a terminal, Ctrl+C stops it.
-  The `dialout` group is needed as above.
+Check the cable, press **Refresh**, choose the port marked "Power Meter" and press **Connect**.
+On Linux, "Permission denied" means that your user is not in the `dialout` group yet, or that you have not logged in again since.
 
-```sh
-chmod +x RFPowerMeter-x86_64.AppImage
-./RFPowerMeter-x86_64.AppImage
-```
+</details>
+
+<details>
+<summary><b>Can I open it from my phone or another computer?</b></summary>
+
+Yes: open `http://<IP of the computer with the meter>:8080/` on the same network.
+There is no password. Anyone who can open the page can change the settings of the meter and the recording limit, and lowering the limit can delete recorded data.
+On a network you do not trust, start it with `--host 127.0.0.1`.
+
+</details>
+
+<details>
+<summary><b>Why does a recording have dashed lines or miss short pulses?</b></summary>
+
+At the highest sample rate the meter sends 1 ms of data only about every 150 ms. Nothing is received in between.
+Dashed lines mark those times. From 500 ms up, the points are joined with a solid line.
+
+</details>
+
+<details>
+<summary><b>Does a sector show the frequency of the peak?</b></summary>
+
+No. The meter measures power over time, not frequency. The frequency under **Data Set** is a setting that you enter, not a measurement.
+
+</details>
+
+<details>
+<summary><b>Where are my recordings?</b></summary>
+
+In the folder `rfpm-records` in your home folder, on the computer with the meter. To use the data in a spreadsheet, export the part on screen as CSV.
+Recording does not start again by itself after a restart; press **REC**.
+
+</details>
+
+<details>
+<summary><b>What has been tested?</b></summary>
+
+Linux with a real meter when run from source. The Windows program and the AppImage are tested automatically, but not yet with a real meter.
+[Reports](https://github.com/RichardstGG/RFPowerMeter/issues) are welcome.
+
+</details>
+
+## Development
+
+Protocol, recording format, tests and packaging: [docs/development.md](docs/development.md).
+Bug reports and ideas: [Issues](https://github.com/RichardstGG/RFPowerMeter/issues).
