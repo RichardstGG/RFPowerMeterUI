@@ -92,7 +92,8 @@ jobs:
           ./RFPowerMeter-x86_64.AppImage --appimage-extract-and-run --port 8098 &
           for i in $(seq 40); do sleep 1; curl -s http://127.0.0.1:9222/json | grep -q 'USB RF Power Meter' && break; done
           curl -fsS http://127.0.0.1:9222/json | grep 'USB RF Power Meter'
-          xdotool search --name '^RF Power Meter$' windowquit
+          xdotool search --name '^RF Power Meter$'
+          pkill -TERM -f 'AppRun --port 8098'
           wait %1
           EOF
           QTWEBENGINE_REMOTE_DEBUGGING=9222 timeout 90 xvfb-run -a bash -e window.sh
