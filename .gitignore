@@ -2,6 +2,7 @@ USB功率计V5.0版本视频+软件资料/
 __pycache__/
 *.pyc
 /data/
+/rfpm/static/licenses.txt
 /dist/
 /build/
 *.spec

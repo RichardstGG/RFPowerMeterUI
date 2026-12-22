@@ -33,5 +33,7 @@ python3 -m unittest
 
 ## Packages
 
+`packaging/licenses.py` collects the licenses of the bundled software; the build fails when a library is bundled that it does not cover.
+
 `.github/workflows/build.yml` builds and smoke-tests the Windows exe and the Linux AppImage on every push and uploads them as artifacts of the run.
 The AppImage is built on Ubuntu 22.04, so it needs glibc 2.35 or newer.

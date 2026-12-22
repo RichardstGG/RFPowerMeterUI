@@ -175,3 +175,4 @@ Bug reports and ideas: [Issues](https://github.com/RichardstGG/RFPowerMeter/issu
 ## License
 
 Copyright 2026 RichardstGG. Licensed under the [Apache License 2.0](LICENSE).
+The downloads also contain other software, such as Python and pySerial; its licenses are under **Licenses** in the top right corner of the page.

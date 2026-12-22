@@ -13,6 +13,7 @@ from .meter import TIMEBASES, Meter, list_ports
 from .recorder import Recorder
 
 INDEX = Path(__file__).with_name("static").joinpath("index.html")
+LICENSES = INDEX.with_name("licenses.txt")  # made by packaging/licenses.py, only in the packages
 
 
 def make_handler(meter, recorder):
@@ -42,6 +43,9 @@ def make_handler(meter, recorder):
         def do_GET(self):
             if self.path == "/":
                 self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
+            elif self.path == "/licenses":
+                path = LICENSES if LICENSES.exists() else Path(__file__).parent.parent / "LICENSE"
+                self._send(200, path.read_bytes(), "text/plain; charset=utf-8")
             elif self.path == "/api/state":
                 self._send(200, {**meter.state, "ports": list_ports(), "timebases": TIMEBASES})
             elif urlsplit(self.path).path == "/api/record":

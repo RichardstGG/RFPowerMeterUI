@@ -175,3 +175,4 @@ py -m rfpm
 ## 授權
 
 Copyright 2026 RichardstGG。本專案採用 [Apache License 2.0](LICENSE) 授權。
+下載版另外包含 Python、pySerial 等軟體，授權內容可從程式頁面右上角的 **Licenses** 查看。
