@@ -5,4 +5,4 @@ Comment=Web host software for the RF-Power-Meter-V5.0
 Exec=RFPowerMeter
 Icon=rfpowermeter
 Categories=Utility;
-Terminal=true
+Terminal=false

@@ -4,7 +4,7 @@
 
 # RFPowerMeter
 
-**用瀏覽器查看、測量、錄製 USB 射頻功率計 RF-Power-Meter-V5.0 的功率**
+**查看、測量、錄製 USB 射頻功率計 RF-Power-Meter-V5.0 的功率**
 
 [![下載](https://img.shields.io/badge/下載-最新版本-ff8c1a)](https://github.com/RichardstGG/RFPowerMeter/releases/latest)
 ![平台](https://img.shields.io/badge/平台-Windows%20%7C%20Linux-333)
@@ -19,7 +19,7 @@
 ![即時波形：兩個脈衝、標記、區段和換算後的功率](docs/images/live.zh-TW.png)
 
 RFPowerMeter 是 RF-Power-Meter-V5.0 的非官方軟體，可以取代原廠程式。
-插上功率計、執行程式，瀏覽器就會打開讀數畫面，同一個網路上的其他裝置也能開啟。
+插上功率計、執行程式，就能在視窗中看到讀數。需要時，也可以讓同一個網路上的其他裝置用瀏覽器開啟。
 
 ## 功能
 
@@ -30,6 +30,7 @@ RFPowerMeter 是 RF-Power-Meter-V5.0 的非官方軟體，可以取代原廠程�
 - **容量上限**：可選 100 KB 到 10 GB，超過時先刪除最早的資料
 - **匯出 CSV**：匯出畫面上的曲線
 - **自訂版面**：拖拉區塊之間的分隔線就能調整大小
+- **內網共享**：預設關閉，按**開啟內網共享**後，用手機或其他電腦開啟畫面上的網址就能看
 - **繁體中文與英文介面**：按右上角的按鈕切換
 
 ### 回頭看發生了什麼事
@@ -57,13 +58,13 @@ flowchart LR
 sudo apt install git python3-serial
 git clone https://github.com/RichardstGG/RFPowerMeter.git
 cd RFPowerMeter
-python3 -m rfpm --no-browser
+python3 -m rfpm --headless
 ```
 
 接著在電腦上開啟 `http://raspberrypi.local:8080/`。如果打不開，改用樹莓派的 IP，在樹莓派上執行 `hostname -I` 就能查到。
 
 - 錄製資料存在樹莓派上，關掉瀏覽器也會繼續錄。請依 SD 卡的空間選擇容量上限。
-- 想在關閉 SSH 連線後繼續執行，請改用 `nohup python3 -m rfpm --no-browser &` 啟動。
+- 想在關閉 SSH 連線後繼續執行，請改用 `nohup python3 -m rfpm --headless &` 啟動。
 - 程式沒有密碼，請只在信任的網路上使用。
 
 ## 安裝
@@ -72,7 +73,7 @@ python3 -m rfpm --no-browser
 
 1. 到[最新版本](https://github.com/RichardstGG/RFPowerMeter/releases/latest)下載 `RFPowerMeter-…-windows-x64.exe`。
 2. 雙擊執行。程式沒有數位簽章，如果 SmartScreen 跳出警告，請選「其他資訊」→「仍要執行」。
-3. 如果防火牆詢問，只有想用其他裝置開啟畫面時，才需要允許私人網路。
+3. 第一次開啟內網共享時，防火牆可能會詢問，請允許私人網路。
 
 ### Linux（x86_64）
 
@@ -84,14 +85,13 @@ python3 -m rfpm --no-browser
    sudo usermod -aG dialout $USER
    ```
 
-2. 到[最新版本](https://github.com/RichardstGG/RFPowerMeter/releases/latest)下載 `RFPowerMeter-…-linux-x86_64.AppImage`，在終端機執行：
+2. 到[最新版本](https://github.com/RichardstGG/RFPowerMeter/releases/latest)下載 `RFPowerMeter-…-linux-x86_64.AppImage`，並加上執行權限：
 
    ```sh
    chmod +x RFPowerMeter-*.AppImage
-   ./RFPowerMeter-*.AppImage
    ```
 
-   按 `Ctrl+C` 結束程式。
+3. 雙擊執行。關掉視窗，程式就會結束。
 
 <details>
 <summary><b>從原始碼執行</b>（需要 Python 3.9 以上）</summary>
@@ -100,16 +100,18 @@ python3 -m rfpm --no-browser
 git clone https://github.com/RichardstGG/RFPowerMeter.git
 cd RFPowerMeter
 python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+.venv/bin/pip install -r requirements.txt -r requirements-window.txt
 .venv/bin/python -m rfpm
 ```
 
 Windows：
 
 ```bat
-py -m pip install -r requirements.txt
+py -m pip install -r requirements.txt -r requirements-window.txt
 py -m rfpm
 ```
+
+`requirements-window.txt` 是視窗需要的套件（Qt WebEngine，需要 Python 3.10 以上，約 300 MB）。沒有安裝時，會改用瀏覽器開啟。
 
 </details>
 
@@ -118,7 +120,7 @@ py -m rfpm
 > [!WARNING]
 > 輸入功率不可超過功率計的上限。測量發射機時，請使用合適的衰減器。
 
-1. 插上功率計並執行 RFPowerMeter，瀏覽器會打開 <http://localhost:8080/>。
+1. 插上功率計並執行 RFPowerMeter。
 2. 在**參數設定**填入訊號頻率，按**寫入**。
 3. 如果功率計前面有衰減器或較長的饋線，在**換算功率**上方填入損耗。
 4. 直接看功率，或按**開始錄製**。
@@ -130,6 +132,7 @@ py -m rfpm
 | 找一段範圍內的最高功率 | 按 **+ 區段**，再拖拉兩側邊界 |
 | 看之前錄的曲線 | 在圖表上滾動滑鼠滾輪，或拖拉下方滑條 |
 | 縮放錄製的曲線 | 調整「錄製」區塊的**時間範圍** |
+| 在其他裝置上看 | 按**開啟內網共享**，再開啟畫面上的網址 |
 | 重設最大和最小值 | 按**清除** |
 
 <details>
@@ -137,10 +140,10 @@ py -m rfpm
 
 | 選項 | 說明 |
 |---|---|
-| `--host 127.0.0.1` | 只允許本機開啟 |
+| `--headless` | 不開視窗，啟動後直接開放內網 |
+| `--host 192.168.1.5` | 只在這個位址提供服務 |
 | `--port 9000` | 指定連接埠（預設從 8080 開始找第一個可用的） |
 | `--serial COM5` | 指定序列埠，不自動尋找功率計 |
-| `--no-browser` | 不自動打開瀏覽器 |
 
 </details>
 
@@ -155,19 +158,20 @@ py -m rfpm
 </details>
 
 <details>
-<summary><b>雙擊執行 AppImage 後，要怎麼結束？</b></summary>
+<summary><b>要怎麼結束程式？</b></summary>
 
-雙擊執行時，程式會在背景運作，不會出現視窗。要結束的話，在終端機執行 `pkill -f 'RFPowerMeter.*AppImage'`。
-如果只是關掉了網頁，再雙擊一次 AppImage，就會打開正在執行的那個頁面。
+關掉視窗就會結束。如果正在錄製或共享，會先詢問你。
+使用 `--headless` 時，在終端機按 `Ctrl+C`；在背景執行的話，請執行 `pkill -f 'RFPowerMeter.*AppImage'`。
 
 </details>
 
 <details>
 <summary><b>可以用手機或其他電腦開啟嗎？</b></summary>
 
-可以，在同一個網路上開啟 `http://<接功率計那台電腦的 IP>:8080/`。
+可以。按**開啟內網共享**，再用同一個網路上的瀏覽器開啟按鈕旁的網址。重新啟動程式後，共享會恢復關閉。
+不需要視窗時，例如放在伺服器上，請加上 `--headless` 執行。
 這個程式沒有密碼，能開啟畫面的人都能更改功率計設定和錄製上限，而調低上限可能會刪除錄製資料。
-在不信任的網路上，請加上 `--host 127.0.0.1` 執行。
+請不要在不信任的網路上開啟共享。
 
 </details>
 
