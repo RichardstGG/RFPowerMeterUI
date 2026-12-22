@@ -3,6 +3,7 @@
 Windows: run before PyInstaller. Linux: run after it with the folder it made, which also gets the file.
 """
 import html
+import http.client
 import platform
 import re
 import subprocess
@@ -26,7 +27,7 @@ def fetch(path, site=RAW):
         try:
             with urlopen(site + path, timeout=30) as r:
                 return r.read().decode()
-        except OSError:
+        except (OSError, http.client.HTTPException):  # the second when a download breaks off
             if not retry:
                 raise
 

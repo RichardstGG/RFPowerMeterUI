@@ -11,6 +11,8 @@ WINDOWS = sys.platform == "win32"
 DROP = re.compile(r"/qml/|/qmltooling/|/platformthemes/|/printsupport/|/position/|/egldeviceintegrations/|/generic/|virtualkeyboard|libqeglfs|libqlinuxfb|libqvnc|libqvkkhr"
                   r"|/translations/(?!qtwebengine_locales/en-US)|devtools_resources", re.I)
 LOADED_AT_RUN_TIME = re.compile(r"libpython|libsoftokn3|libfreebl|libnssckbi|libnssdbm3")  # no other file refers to them
+# The graphics driver of the user's system needs its own, often newer, versions of these. Every desktop has them.
+FROM_SYSTEM = re.compile(r"/(libstdc\+\+|libgcc_s|libgbm|libX11|libX11-xcb|libxcb|libexpat)\.so\.\d+$")
 GPL_ONLY = re.compile(r"Qt6?(Charts|DataVis|Graphs|Quick3D|VirtualKeyboard|WaylandCompositor|QuickTimeline|NetworkAuth|Lottie)")
 
 
@@ -41,7 +43,7 @@ def used(binaries):
 a = Analysis([os.path.join(ROOT, "rfpm", "__main__.py")], pathex=[ROOT],
              datas=[(os.path.join(ROOT, "rfpm", "static"), "rfpm/static")],
              excludes=["tkinter", "PySide6.QtQuickWidgets"])
-a.binaries = used([e for e in a.binaries if not DROP.search("/" + e[0].replace("\\", "/"))])
+a.binaries = used([e for e in a.binaries if not DROP.search("/" + e[0].replace("\\", "/")) and not FROM_SYSTEM.search("/" + e[0])])
 names = {os.path.basename(e[0]) for e in a.binaries}
 # PyInstaller lists links to the libraries, and on Linux some libraries, among the data files
 a.datas = [e for e in a.datas if not DROP.search("/" + e[0].replace("\\", "/"))

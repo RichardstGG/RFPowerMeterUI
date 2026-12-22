@@ -176,7 +176,7 @@ class Meter:
         while self._ser is ser:
             try:
                 buf += ser.read(max(1, ser.in_waiting))
-            except (OSError, serial.SerialException):
+            except (OSError, serial.SerialException, TypeError):  # TypeError: pyserial, when closed during a read
                 if self._ser is ser:  # unplugged, not a deliberate disconnect
                     self.disconnect()
                 return
