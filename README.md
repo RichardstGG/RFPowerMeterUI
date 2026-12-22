@@ -3,10 +3,21 @@
 Host software for the **RF-Power-Meter-V5.0** USB RF power meter (STM32 virtual COM port, USB ID `0483:5740`).
 It runs a small web server: open the page from this PC or any browser on the LAN.
 
-Features (same as the vendor's Windows tool): live dBm / W reading, max/min with CLEAR,
+Features (the vendor's Windows tool and more): live dBm / W reading, max/min with CLEAR,
 waveform with Time/div (21 steps, sets the device sample rate), V-Position, Scale, trigger level,
-STOP/RUN, two markers (time, dBm, T2-T1, 1/(T2-T1)), frequency/offset Send/Read, command log,
+STOP/RUN, markers (time, dBm, difference to the first marker), sectors (peak power and its time), frequency/offset Send/Read,
 CSV export of the waveform on screen.
+
+Calc Power = Raw Power + attenuator + feeder loss (dB), shown in dBm and W/mW/uW/nW.
+The waveform, markers and CSV stay raw.
+
+Record (REC) saves every received frame on the PC that runs the server, in `rfpm-records` in the home folder. The big chart then
+shows the recording (maximum and average power per frame); markers, sectors and CSV export work on it, and the mouse wheel or
+the slider under it goes back in time. "Show live wave" switches back. The time scale slider sets the length shown. Over the chosen limit (100 KB to 10 GB)
+the oldest data is deleted. 1 GB holds about 330,000 frames. File format: `rfpm/recorder.py`. Recording is off after a restart.
+
+Drag the bars between panels to resize them (double-click a bar, or press RESET, to restore the default).
+Sizes are remembered per browser.
 
 ## Run
 
@@ -35,7 +46,8 @@ The page opens in the default browser on start.
 Options: `--port 8080` (HTTP port), `--host 127.0.0.1` (this PC only), `--serial COM5` (skip auto-detect),
 `--no-browser` (do not open a browser, e.g. when running as a service).
 
-There is no login: anyone on the network who can reach the port can change the meter's settings.
+There is no login: anyone on the network who can reach the port can change the meter's settings
+and the recording limit, which can delete recorded data.
 Use `--host 127.0.0.1` on untrusted networks.
 
 ## Protocol notes

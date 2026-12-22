@@ -5,19 +5,22 @@ import queue
 import webbrowser
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 from .meter import TIMEBASES, Meter, list_ports
+from .recorder import Recorder
 
 INDEX = Path(__file__).with_name("static").joinpath("index.html")
 
 
-def make_handler(meter):
+def make_handler(meter, recorder):
     actions = {
         "/api/connect": lambda b: meter.connect(b.get("port") or None),
         "/api/disconnect": lambda b: meter.disconnect(),
         "/api/read": lambda b: meter.send("Read"),
         "/api/set": lambda b: meter.set_params(int(b["freq"]), float(b["offset"])),
         "/api/timebase": lambda b: meter.set_timebase(int(b["step"])),
+        "/api/record": recorder.configure,
     }
 
     class Handler(BaseHTTPRequestHandler):
@@ -39,6 +42,12 @@ def make_handler(meter):
                 self._send(200, INDEX.read_bytes(), "text/html; charset=utf-8")
             elif self.path == "/api/state":
                 self._send(200, {**meter.state, "ports": list_ports(), "timebases": TIMEBASES})
+            elif urlsplit(self.path).path == "/api/record":
+                try:
+                    query = {k: float(v[0]) for k, v in parse_qs(urlsplit(self.path).query).items()}
+                    self._send(200, {**recorder.status(), **recorder.points(query.get("span", 0), query.get("end"))})
+                except ValueError as e:
+                    self._send(400, {"error": str(e)})
             elif self.path == "/api/events":
                 self._events()
             else:
@@ -91,12 +100,13 @@ def main():
     args = ap.parse_args()
 
     meter = Meter()
+    recorder = Recorder(meter)
     try:
         meter.connect(args.serial)
         print("connected to", meter.state["port"], flush=True)
     except OSError as e:
         print("not connected:", e, "- connect from the web page")
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(meter))
+    server = ThreadingHTTPServer((args.host, args.port), make_handler(meter, recorder))
     server.daemon_threads = True
     url = "http://%s:%d/" % ("localhost" if args.host == "0.0.0.0" else args.host, args.port)
     print("open", url, flush=True)
@@ -107,4 +117,5 @@ def main():
     except KeyboardInterrupt:
         pass
     finally:
+        recorder.stop()
         meter.disconnect()
