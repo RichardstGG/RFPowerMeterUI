@@ -30,6 +30,7 @@ Plug in the meter, start the program, and the readings open in your browser. Oth
 - **Size limit**: choose 100 KB to 10 GB; the oldest data is deleted first
 - **CSV export** of the curve on screen
 - **Your layout**: drag the bars between panels to resize them
+- **English and Traditional Chinese**: switch with the button in the top right corner
 
 ### Look back at what happened
 
@@ -38,6 +39,32 @@ Press **REC** and the main chart shows the recording. Sectors find the peak of e
 ![Five-minute recording with three transmissions and the peak of two sectors](docs/images/record.png)
 
 <sub>The screenshots show simulated signals.</sub>
+
+### Example: the meter on a Raspberry Pi, the screen on your desk
+
+Leave a Raspberry Pi with the meter next to the transmitter, and watch the power from any computer, tablet or phone on the same network.
+
+```mermaid
+flowchart LR
+  TX[Transmitter] --> ATT[Attenuator] --> M[RF power meter]
+  M -- USB --> PI[Raspberry Pi<br>runs RFPowerMeter]
+  PI -- your network --> PC[Browser on your computer]
+```
+
+On the Raspberry Pi (the AppImage does not run on it, so use the source):
+
+```sh
+sudo apt install git python3-serial
+git clone https://github.com/RichardstGG/RFPowerMeter.git
+cd RFPowerMeter
+python3 -m rfpm --no-browser
+```
+
+On your computer, open `http://raspberrypi.local:8080/`. If the name does not work, use the IP address that `hostname -I` shows on the Pi.
+
+- Recordings are saved on the Raspberry Pi, so they continue when you close the browser. Choose a limit that fits its SD card.
+- To keep it running after you close an SSH session, start it with `nohup python3 -m rfpm --no-browser &`.
+- There is no password; use it only on a network you trust.
 
 ## Installation
 
@@ -111,7 +138,7 @@ py -m rfpm
 | Option | Meaning |
 |---|---|
 | `--host 127.0.0.1` | Allow this computer only |
-| `--port 9000` | Use another port than 8080 |
+| `--port 9000` | Use this port instead of the first free one from 8080 |
 | `--serial COM5` | Choose the serial port instead of finding the meter automatically |
 | `--no-browser` | Do not open the browser |
 
@@ -124,6 +151,14 @@ py -m rfpm
 
 Check the cable, press **Refresh**, choose the port marked "Power Meter" and press **Connect**.
 On Linux, "Permission denied" means that your user is not in the `dialout` group yet, or that you have not logged in again since.
+
+</details>
+
+<details>
+<summary><b>How do I stop it? I started the AppImage with a double-click</b></summary>
+
+Started that way it runs in the background without a window. Run `pkill RFPowerMeter` in a terminal to stop it.
+If you closed the page, double-click the AppImage again: it opens the page of the one that is already running.
 
 </details>
 
@@ -163,6 +198,7 @@ Recording does not start again by itself after a restart; press **REC**.
 <summary><b>What has been tested?</b></summary>
 
 Linux with a real meter when run from source. The Windows program and the AppImage are tested automatically, but not yet with a real meter.
+The Raspberry Pi setup has not been tried on a real Pi yet.
 [Reports](https://github.com/RichardstGG/RFPowerMeter/issues) are welcome.
 
 </details>

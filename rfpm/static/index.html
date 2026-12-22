@@ -58,7 +58,8 @@
   button:hover { border-color:var(--accent); color:var(--accent); }
   #runBtn.stopped { background:var(--accent); border-color:var(--accent); color:#000; font-weight:600; }
   #err { color:var(--error); min-height:1.4em; }
-  #licenses { margin-left:auto; color:var(--muted); font-size:12px; }
+  #langBtn { margin-left:auto; }
+  #licenses { color:var(--muted); font-size:12px; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
   @media (max-width: 900px) { /* stacked, page scrolls, panels at natural size */
     body { height:auto; }
@@ -79,6 +80,7 @@
   <button id="connBtn">Connect</button>
   <span id="status" role="status">Disconnected</span>
   <span id="err" role="alert"></span>
+  <button id="langBtn"></button>
   <a id="licenses" href="/licenses" target="_blank">Licenses</a>
 </header>
 <main>
@@ -161,15 +163,62 @@ const DEFAULTS = { vpos: 10, scale: 10, trigOn: false, trig: -30,
   items: [{ kind: "M", n: 1, x: [100 / 730] }, { kind: "M", n: 2, x: [400 / 730] }],
   sizes: {}, att: 0, feed: 0, unit: "mW", recScale: 17,
   recItems: [] }; // like items, for the recording: x = unix time, so they stay on the data while it scrolls
+// ---- language: English in the code is the key ----
+const ZH = {
+  "USB RF Power Meter V5": "USB 射頻功率計 V5", "Port": "連接埠", "Serial port": "序列埠", "Refresh": "重新整理", "Connect": "連線", "Disconnect": "中斷連線",
+  "Connected ": "已連線 ", "Disconnected": "未連線", "Server unreachable, retrying...": "無法連上程式，重試中…", "Licenses": "授權資訊",
+  "Power Meter": "功率計", "No serial ports": "沒有序列埠",
+  "Wave": "波形", "Record": "錄製", "Show live wave": "看即時波形", "Show record": "看錄製曲線", "Latest ": "最新 ", "History ": "歷史 ",
+  "Power waveform. Drag a marker or sector edge, or press up/down to pick one and left/right to move it.": "功率波形。拖拉標記或區段邊界，或用上下鍵選擇、左右鍵移動。",
+  "Scroll through the recording": "捲動錄製曲線", "Waiting for data": "等待資料", "No recorded data here": "這裡沒有錄製資料", "Avg": "平均",
+  "Time/div": "每格時間", "V-Position (top, dBm)": "頂端位準 (dBm)", "Scale (dB/div)": "刻度 (dB/格)", "Trigger (dBm)": "觸發 (dBm)",
+  "STOP": "暫停", "RUN": "繼續", "Data Export (CSV)": "匯出 CSV", "RESET": "重設", "Restore default display settings": "恢復預設顯示設定",
+  "Markers": "標記", "+ Marker": "+ 標記", "+ Sector": "+ 區段", "Marker": "標記", "Sector": "區段", "Time": "時間", "Power": "功率",
+  "ΔT to first": "與第一個的時間差", "Start": "起點", "End": "終點", "Peak power": "最高功率", "Peak time": "最高點時間", "Delete ": "刪除 ",
+  "Raw Power": "原始功率", "CLEAR": "清除", "Clear max/min": "清除最大和最小值", "Max": "最大", "Min": "最小",
+  "Attenuator (dB)": "衰減器 (dB)", "Feeder loss (dB)": "饋線損耗 (dB)", "Calc Power": "換算功率", "Calc power unit": "換算功率單位",
+  "Data Set": "參數設定", "Frequency (MHz)": "頻率 (MHz)", "Offset (dB)": "偏移 (dB)", "Send": "寫入", "Read": "讀取",
+  "REC": "開始錄製", "STOP REC": "停止錄製", "Time scale": "時間範圍", "Limit": "容量上限", "Used ": "已用 ", "Saved in ": "儲存位置：",
+  "1 min": "1 分鐘", "5 min": "5 分鐘", "15 min": "15 分鐘", "1 h": "1 小時", "6 h": "6 小時", "1 day": "1 天", "7 days": "7 天", "All": "全部",
+  "Drag to resize, double-click to reset": "拖拉調整大小，雙擊還原", "Resize markers": "調整標記區大小", "Resize side column": "調整右側欄寬度",
+  "Resize raw power": "調整原始功率區大小", "Resize calc power": "調整換算功率區大小", "Resize data set": "調整參數設定區大小",
+  "{used} is recorded. A {limit} limit deletes the oldest data now. Continue?": "目前已錄製 {used}。上限改為 {limit} 會立刻刪除最早的資料，要繼續嗎？",
+  "Recording stopped: ": "錄製已停止：", "No data to export": "沒有可匯出的資料",
+  "power meter not found": "找不到功率計", "not connected": "尚未連線", "disk full": "硬碟空間不足",
+  "freq 0-9999 MHz, offset -99.9..99.9 dB": "頻率須為 0 到 9999 MHz，偏移須為 -99.9 到 99.9 dB",
+};
+const t = en => ui.lang === "zh" && ZH[en] || en;
+const fixed = []; // [setter, English] of the texts in the page itself
+const said = new Map(); // element -> [English, untranslated rest] of texts that change
+function say(id, en, rest = "") { said.set(id, [en, rest]); $(id).textContent = t(en) + rest; }
+function findTexts() {
+  const walk = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT);
+  for (let n; (n = walk.nextNode());) {
+    const node = n, all = n.nodeValue, en = all.trim();
+    if (en in ZH) fixed.push([v => { node.nodeValue = all.replace(en, v); }, en]);
+  }
+  for (const el of document.querySelectorAll("[title], [aria-label]"))
+    for (const a of ["title", "aria-label"]) if (el.getAttribute(a) in ZH) fixed.push([v => el.setAttribute(a, v), el.getAttribute(a)]);
+}
+function applyLang() {
+  document.documentElement.lang = ui.lang === "zh" ? "zh-Hant-TW" : "en";
+  $("langBtn").textContent = ui.lang === "zh" ? "English" : "繁體中文";
+  $("langBtn").lang = ui.lang === "zh" ? "en" : "zh-Hant-TW";
+  for (const [set, en] of fixed) set(t(en));
+  for (const [id, [en, rest]] of said) $(id).textContent = t(en) + rest;
+  renderPorts(); renderItems();
+}
+
 let ui = { ...structuredClone(DEFAULTS), ...JSON.parse(localStorage.getItem("rfpm") || "{}") };
-let TB = [], state = {}, frame = null, running = true;
+if (!ui.lang) ui.lang = navigator.language.startsWith("zh") ? "zh" : "en";
+let TB = [], ports = [], state = {}, frame = null, running = true;
 let recView = false; // the big chart shows the recording instead of the live waveform
 let active = { item: ui.items[0], i: 0 }; // the marker or sector edge the keyboard moves
 let lastDbm = null; // latest raw reading, input of Calc Power
 let stats = null; // {maxDbm, minDbm, maxW, minW}
 
 const save = () => localStorage.setItem("rfpm", JSON.stringify(ui));
-const showErr = msg => { $("err").textContent = msg || ""; };
+const showErr = (msg, rest) => say("err", msg || "", rest);
 
 function fmtTime(us) {
   const a = Math.abs(us);
@@ -276,10 +325,10 @@ function draw() {
   }
   if (recView) {
     ctx.textAlign = "right";
-    ctx.fillStyle = "#ff8c1a"; ctx.fillText("Max", W - 40, 14);
-    ctx.fillStyle = "#b0a89e"; ctx.fillText("Avg", W - 6, 14);
+    ctx.fillStyle = "#ff8c1a"; ctx.fillText(t("Max"), W - 40, 14);
+    ctx.fillStyle = "#b0a89e"; ctx.fillText(t("Avg"), W - 6, 14);
     ctx.textAlign = "left";
-    if (!c.pts.length) ctx.fillText(rec && rec.on ? "Waiting for data" : "No recorded data here", 50, 40);
+    if (!c.pts.length) ctx.fillText(t(rec && rec.on ? "Waiting for data" : "No recorded data here"), 50, 40);
   }
   const first = items().find(it => it.kind === "M");
   const tenths = t => recView ? elapsed(t, c.span < 10 ? 6 : 1) : fmtTime(t), usPer = recView ? 1e6 : 1;
@@ -317,7 +366,7 @@ function draw() {
     ctx.fillText(label(i), i * W / 10, H + 15);
   }
   ctx.textAlign = "left";
-  $("tbLabel").textContent = recView ? (recEnd == null ? "Latest " : "History ") + (SPANS[ui.recScale][0] ? SPANS[ui.recScale][1] : fmtTime(span * 1e6))
+  $("tbLabel").textContent = recView ? t(recEnd == null ? "Latest " : "History ") + (SPANS[ui.recScale][0] ? t(SPANS[ui.recScale][1]) : fmtTime(span * 1e6))
     : fmtTime(span) + " - " + (1000 / c.v.usSample).toFixed(2) + " KSa/s";
 }
 let drawQueued = false;
@@ -372,7 +421,7 @@ function renderItems() {
     for (let i = 0; i < 6; i++) row.insertCell();
     row.cells[0].textContent = name;
     const del = document.createElement("button");
-    del.textContent = "✕"; del.title = "Delete " + name; del.setAttribute("aria-label", del.title);
+    del.textContent = "✕"; del.title = t("Delete ") + name; del.setAttribute("aria-label", del.title);
     del.onclick = () => { setItems(items().filter(o => o !== it)); renderItems(); };
     row.cells[5].append(del);
     rows.set(it, row);
@@ -462,9 +511,9 @@ function onFrame(f) {
 function onState(s) {
   const prevTb = state.timebase;
   state = s;
-  $("status").textContent = s.connected ? "Connected " + s.port : "Disconnected";
+  say("status", s.connected ? "Connected " : "Disconnected", s.connected ? s.port : "");
   $("status").classList.toggle("on", s.connected);
-  $("connBtn").textContent = s.connected ? "Disconnect" : "Connect";
+  say("connBtn", s.connected ? "Disconnect" : "Connect");
   $("tb").value = s.timebase;
   if (s.freq != null && document.activeElement !== $("freq")) $("freq").value = s.freq;
   if (s.offset != null && document.activeElement !== $("offset")) $("offset").value = s.offset.toFixed(1);
@@ -479,15 +528,21 @@ function connectEvents() {
     if (ev.type === "frame") onFrame(ev);
     else if (ev.type === "state") onState(ev);
   };
-  es.onerror = () => { $("status").textContent = "Server unreachable, retrying..."; $("status").classList.remove("on"); };
+  es.onerror = () => { say("status", "Server unreachable, retrying..."); $("status").classList.remove("on"); };
 }
 
+function renderPorts() {
+  const sel = $("port"), chosen = sel.value;
+  sel.innerHTML = ports.map(p => `<option value="${p.device}">${p.device}${p.meter ? ` (${t("Power Meter")})` : ""}</option>`).join("") || `<option value=''>${t("No serial ports")}</option>`;
+  if (ports.some(p => p.device === chosen)) sel.value = chosen;
+}
 async function refreshPorts() {
   const s = await api("/api/state");
   TB = s.timebases;
   $("tb").innerHTML = TB.map(([d, sa], i) => `<option value="${i + 1}">${fmtTime(d)}/div · ${(1000 / sa).toFixed(2)} KSa/s</option>`).join("");
+  ports = s.ports;
+  renderPorts();
   const sel = $("port");
-  sel.innerHTML = s.ports.map(p => `<option value="${p.device}">${p.device}${p.meter ? " (Power Meter)" : ""}</option>`).join("") || "<option value=''>No serial ports</option>";
   const meter = s.ports.find(p => p.meter);
   sel.value = s.port || (meter ? meter.device : sel.value);
   onState(s);
@@ -528,13 +583,13 @@ function syncPan() {
   if (recEnd != null && recEnd < rec.first) recEnd = rec.first + span; // that part has been deleted by now
   pan.min = rec.first + span; pan.max = rec.last; pan.step = Math.min(span, pan.max - pan.min) / 20;
   pan.value = recEnd == null ? rec.last : recEnd;
-  pan.setAttribute("aria-valuetext", recEnd == null ? "Latest" : elapsed(recEnd, 1));
+  pan.setAttribute("aria-valuetext", recEnd == null ? t("Latest ") : elapsed(recEnd, 1));
 }
 function setView(on) {
   recView = on;
   recEnd = null;
-  $("waveTitle").textContent = on ? "Record" : "Wave";
-  $("viewBtn").textContent = on ? "Show live wave" : "Show record";
+  say("waveTitle", on ? "Record" : "Wave");
+  say("viewBtn", on ? "Show live wave" : "Show record");
   $("trigOn").disabled = $("trig").disabled = on;
   syncPan(); renderItems();
 }
@@ -546,15 +601,15 @@ async function pollRec() {
   try {
     const r = await fetch("/api/record?span=" + SPANS[ui.recScale][0] + (recEnd == null ? "" : "&end=" + recEnd + "&forward=" + +recForward)), j = await r.json();
     if (!r.ok) throw new Error(j.error);
-    if (j.error && j.error !== (rec && rec.error)) showErr("Recording stopped: " + j.error);
+    if (j.error && j.error !== (rec && rec.error)) showErr("Recording stopped: ", t(j.error));
     const started = j.on && !(rec && rec.on), stopped = !j.on && rec && rec.on;
     rec = j;
     if (recEnd != null && !recAgain) recEnd = rec.end; // the server skips the blind time between frames
     if (!$("recLimit").options.length) $("recLimit").innerHTML = rec.limits.map(n => `<option value="${n}">${fmtBytes(n)}</option>`).join("");
     if (document.activeElement !== $("recLimit")) $("recLimit").value = rec.limit;
-    $("recBtn").textContent = rec.on ? "STOP REC" : "REC";
+    say("recBtn", rec.on ? "STOP REC" : "REC");
     $("recBtn").classList.toggle("on", rec.on); $("recBtn").setAttribute("aria-pressed", rec.on);
-    $("recUsed").textContent = "Used " + fmtBytes(rec.used); $("recUsed").title = "Saved in " + rec.folder;
+    say("recUsed", "Used ", fmtBytes(rec.used)); $("recUsed").title = t("Saved in ") + rec.folder;
     if (started || stopped) setView(started); else { syncPan(); redraw(); }
     if (rec.on) next = Math.min(10000, Math.max(rec.end - rec.start <= 5 && recEnd == null ? 250 : 1000, (rec.end - rec.start) / 1200 * 1000));
   } catch { /* server gone: the status in the header says so; keep trying */ }
@@ -598,7 +653,7 @@ for (const k of ["att", "feed"]) {
   $(k).onchange = e => { e.target.value = ui[k]; }; // show the value in use after bad or negative input
 }
 $("unit").onchange = e => { ui.unit = e.target.value; save(); drawCalc(); };
-const showSpan = () => { $("recSpanLabel").textContent = SPANS[ui.recScale][1]; $("recSpan").setAttribute("aria-valuetext", SPANS[ui.recScale][1]); };
+const showSpan = () => { say("recSpanLabel", SPANS[ui.recScale][1]); $("recSpan").setAttribute("aria-valuetext", t(SPANS[ui.recScale][1])); };
 $("recSpan").oninput = e => {
   // looking at the past: zoom around the selected marker or sector peak if it is on screen, else the middle of the data
   const c = curve(), it = recView && active.item, xs = it ? [...it.x].sort((a, b) => a - b) : [];
@@ -608,22 +663,23 @@ $("recSpan").oninput = e => {
   if (recEnd != null) { const span = SPANS[ui.recScale][0]; recEnd = Math.min(rec.last, Math.max(rec.first + span, at + span / 2)); recForward = false; }
   showSpan(); syncPan(); redraw(); pollRec(); };
 $("recPan").oninput = e => { const p = e.target; scrollRec(+p.value > p.max - p.step ? Infinity : +p.value); };
+$("langBtn").onclick = () => { ui.lang = ui.lang === "zh" ? "en" : "zh"; save(); applyLang(); showSpan(); pollRec(); };
 $("viewBtn").onclick = () => { setView(!recView); pollRec(); };
 $("recBtn").onclick = () => setRec({ on: !(rec && rec.on) });
 $("recLimit").onchange = e => {
   const limit = +e.target.value;
   e.target.blur(); // lets pollRec show the limit in force again
-  if (rec.used > limit && !confirm(`${fmtBytes(rec.used)} is recorded. A ${fmtBytes(limit)} limit deletes the oldest data now. Continue?`)) return pollRec();
+  if (rec.used > limit && !confirm(t("{used} is recorded. A {limit} limit deletes the oldest data now. Continue?").replace("{used}", fmtBytes(rec.used)).replace("{limit}", fmtBytes(limit)))) return pollRec();
   setRec({ limit });
 };
 $("tb").onchange = e => api("/api/timebase", { step: +e.target.value }).catch(() => {});
 $("runBtn").onclick = () => {
   running = !running;
-  $("runBtn").textContent = running ? "STOP" : "RUN";
+  say("runBtn", running ? "STOP" : "RUN");
   $("runBtn").classList.toggle("stopped", !running);
   if (recView && rec) { recEnd = running ? null : rec.end; syncPan(); redraw(); pollRec(); } // hold the chart, or back to the latest
 };
-$("resetBtn").onclick = () => { ui = { ...structuredClone(DEFAULTS), att: ui.att, feed: ui.feed, recScale: ui.recScale }; recEnd = null; /* losses describe the setup, not the display */ save(); syncInputs(); applySizes(); renderItems(); api("/api/timebase", { step: 1 }).catch(() => {}); redraw(); };
+$("resetBtn").onclick = () => { ui = { ...structuredClone(DEFAULTS), att: ui.att, feed: ui.feed, recScale: ui.recScale, lang: ui.lang }; recEnd = null; /* losses describe the setup, not the display */ save(); syncInputs(); applySizes(); renderItems(); api("/api/timebase", { step: 1 }).catch(() => {}); redraw(); };
 $("clearBtn").onclick = () => { stats = null; ["maxDbm", "minDbm", "maxW", "minW"].forEach(id => $(id).textContent = "--"); drawCalc(); };
 $("refreshBtn").onclick = () => refreshPorts().catch(() => {});
 $("connBtn").onclick = () => (state.connected ? api("/api/disconnect", {}) : api("/api/connect", { port: $("port").value })).catch(() => {});
@@ -646,9 +702,11 @@ $("exportBtn").onclick = () => {
   a.download = name; a.click(); URL.revokeObjectURL(a.href);
 };
 
+findTexts();
 syncInputs();
 applySizes();
 setView(false);
+applyLang();
 pollRec();
 refreshPorts().then(connectEvents, connectEvents);
 </script>
