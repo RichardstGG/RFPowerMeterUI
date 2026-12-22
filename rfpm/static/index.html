@@ -5,33 +5,69 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>USB RF Power Meter V5</title>
 <style>
-  :root { --bg:#f4f5f7; --panel:#fff; --line:#d5d8dd; --text:#1d2330; --muted:#5d6676; --accent:#c62828; }
+  :root { color-scheme:dark; --bg:#0b0b0b; --panel:#161616; --line:#333; --text:#f0ece6; --muted:#b0a89e; --accent:#ff8c1a; --error:#ff7a6b; }
   * { box-sizing: border-box; }
-  body { margin:0; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
-  header { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:8px 14px; background:var(--panel); border-bottom:1px solid var(--line); }
-  header h1 { font-size:16px; margin:0 12px 0 0; }
-  #status { padding:2px 8px; border-radius:10px; background:#eee; }
-  #status.on { background:#d7f2dc; color:#145c22; }
-  main { display:grid; grid-template-columns:minmax(0,1fr) 320px; gap:12px; padding:12px; }
-  @media (max-width: 900px) { main { grid-template-columns:1fr; } }
-  section { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:10px; margin-bottom:12px; }
-  section h2 { font-size:13px; margin:0 0 8px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
-  .big { font:600 40px/1.1 ui-monospace, monospace; }
-  .mid { font:600 22px/1.2 ui-monospace, monospace; }
+  body { margin:0; height:100dvh; display:flex; flex-direction:column; font:14px/1.4 system-ui, sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; gap:12px; align-items:center; flex-wrap:wrap; padding:8px 14px; background:var(--panel); border-bottom:2px solid var(--accent); }
+  header h1 { font-size:16px; margin:0 12px 0 0; color:var(--accent); }
+  #status { padding:2px 8px; border-radius:10px; background:#333; }
+  #status.on { background:var(--accent); color:#000; }
+  main { flex:1; min-height:0; display:flex; padding:12px; }
+  .col { display:flex; flex-direction:column; min-height:0; }
+  #left { min-width:320px; }
+  #side { min-width:220px; container-type:inline-size; }
+  /* .sized panels take the dragged size (--size); the .fill panel takes the rest */
+  .sized { --size:initial; flex:0 1 var(--size, auto); } /* initial: do not inherit #side's size */
+  #side.sized { flex-basis:var(--size, 320px); }
+  #markersBox.sized { flex-basis:var(--size, 190px); } /* fixed default: more rows scroll instead of squeezing the wave */
+  .fill { flex:1 1 0; }
+  .tables { display:flex; flex-wrap:wrap; gap:8px 40px; align-items:flex-start; }
+  table { border-collapse:collapse; white-space:nowrap; }
+  th { text-align:left; font-weight:400; font-size:12px; color:var(--muted); }
+  th, td { padding:1px 18px 1px 0; }
+  td button { padding:0 8px; }
+  section { background:var(--panel); border:1px solid var(--line); border-radius:6px; padding:10px; min-height:60px; overflow:auto; }
+  section.fill { display:flex; flex-direction:column; min-height:160px; }
+  #waveBox { min-height:200px; }
+  .recRow { margin-top:6px; font-size:12px; color:var(--muted); }
+  #recPan { width:100%; margin:6px 0 0; padding:0; flex:none; }
+  #recPan[hidden] { display:none; }
+  #recSpan { flex:1; min-width:80px; padding:0; }
+  #recBtn.on { background:var(--accent); border-color:var(--accent); color:#000; font-weight:600; }
+  #lossBox { flex:none; margin-bottom:12px; }
+  #lossBox .controls { margin:0; }
+  section h2 { font-size:13px; margin:0 0 8px; color:var(--accent); text-transform:uppercase; letter-spacing:.04em; }
+  .split { flex:0 0 12px; display:flex; align-items:center; justify-content:center; cursor:row-resize; touch-action:none; }
+  .split.v { cursor:col-resize; }
+  .split::before { content:""; width:48px; height:4px; border-radius:2px; background:#555; }
+  .split.v::before { width:4px; height:48px; }
+  .split:hover::before, .split:focus-visible::before, .split.active::before { background:var(--accent); }
+  :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+  .big { font:600 clamp(26px, 13cqi, 96px)/1.1 ui-monospace, monospace; color:var(--accent); white-space:nowrap; }
+  .mid { font:600 clamp(16px, 7cqi, 48px)/1.2 ui-monospace, monospace; }
   .grid2 { display:grid; grid-template-columns:auto 1fr; gap:4px 10px; align-items:center; }
   .num { font-family:ui-monospace, monospace; }
-  canvas { width:100%; height:auto; aspect-ratio: 730/530; background:#000; display:block; border-radius:4px; touch-action:none; }
-  canvas:focus-visible { outline:3px solid #4a90e2; }
+  .plot { flex:1 0 100px; position:relative; }
+  canvas { position:absolute; inset:0; width:100%; height:100%; background:#000; border-radius:4px; touch-action:none; }
   .controls { display:flex; flex-wrap:wrap; gap:10px 16px; margin-top:10px; align-items:end; }
   .controls label { display:flex; flex-direction:column; font-size:12px; color:var(--muted); gap:2px; }
   input, select, button { font:inherit; }
+  input, select { accent-color:var(--accent); background:#0b0b0b; color:var(--text); border:1px solid #666; border-radius:4px; padding:3px 6px; }
   input[type=number] { width:90px; }
-  button { padding:4px 12px; border:1px solid #9aa1ad; border-radius:4px; background:#fff; cursor:pointer; }
-  button:hover { background:#eef1f5; }
-  #runBtn.stopped { color:var(--accent); border-color:var(--accent); font-weight:600; }
-  textarea { width:100%; height:140px; font:12px ui-monospace, monospace; resize:vertical; }
-  #err { color:var(--accent); min-height:1.4em; }
+  button { padding:4px 12px; border:1px solid #777; border-radius:4px; background:#242424; color:var(--text); cursor:pointer; }
+  button:hover { border-color:var(--accent); color:var(--accent); }
+  #runBtn.stopped { background:var(--accent); border-color:var(--accent); color:#000; font-weight:600; }
+  #err { color:var(--error); min-height:1.4em; }
   .row { display:flex; gap:8px; flex-wrap:wrap; align-items:center; }
+  @media (max-width: 900px) { /* stacked, page scrolls, panels at natural size */
+    body { height:auto; }
+    main { flex-direction:column; gap:12px; }
+    .col { gap:12px; }
+    .split { display:none; }
+    #lossBox { margin:0; }
+    #left, #side, .sized, #side.sized, .fill { flex:none; min-width:0; }
+    #waveBox { height:70dvh; min-height:360px; }
+  }
 </style>
 </head>
 <body>
@@ -44,45 +80,62 @@
   <span id="err" role="alert"></span>
 </header>
 <main>
-  <div>
-    <section>
+  <div class="col fill" id="left">
+    <section class="fill" id="waveBox">
       <div class="row" style="justify-content:space-between">
-        <h2>Wave</h2>
-        <span class="num" id="tbLabel"></span>
+        <h2 id="waveTitle">Wave</h2>
+        <button id="viewBtn"></button>
+        <span class="num" id="tbLabel" style="margin-left:auto"></span>
       </div>
-      <canvas id="wave" width="730" height="530" tabindex="0"
-        aria-label="Power waveform. Drag a marker, or press 1 or 2 to pick a marker and arrow keys to move it."></canvas>
+      <div class="plot"><canvas id="wave" tabindex="0"
+        aria-label="Power waveform. Drag a marker or sector edge, or press up/down to pick one and left/right to move it."></canvas></div>
+      <input id="recPan" type="range" aria-label="Scroll through the recording" hidden>
       <div class="controls">
         <label>Time/div <select id="tb"></select></label>
         <label>V-Position (top, dBm) <input id="vpos" type="number" step="1"></label>
         <label>Scale (dB/div) <select id="scale"><option>1</option><option>2</option><option>5</option><option>10</option><option>20</option></select></label>
         <label><span><input id="trigOn" type="checkbox"> Trigger (dBm)</span><input id="trig" type="number" step="0.5"></label>
         <button id="runBtn">STOP</button>
+        <button id="exportBtn">Data Export (CSV)</button>
         <button id="resetBtn" title="Restore default display settings">RESET</button>
       </div>
     </section>
-    <section>
-      <h2>Markers</h2>
-      <div class="grid2 num">
-        <span>Marker1</span><span><span id="m1t"></span> · <span id="m1v"></span></span>
-        <span>Marker2</span><span><span id="m2t"></span> · <span id="m2v"></span></span>
-        <span>T2-T1</span><span id="dt"></span>
-        <span>1/(T2-T1)</span><span id="df"></span>
+    <div class="split" data-for="markersBox" data-sign="-1" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize markers" title="Drag to resize, double-click to reset"></div>
+    <section class="sized" id="markersBox">
+      <div class="row"><h2>Markers</h2><button id="addM">+ Marker</button><button id="addS">+ Sector</button></div>
+      <div class="tables num">
+        <table><thead><tr><th scope="col">Marker</th><th scope="col">Time</th><th scope="col">Power</th><th scope="col">ΔT to first</th><th scope="col">1/ΔT</th><td></td></tr></thead><tbody id="listM"></tbody></table>
+        <table><thead><tr><th scope="col">Sector</th><th scope="col">Start</th><th scope="col">End</th><th scope="col">Peak power</th><th scope="col">Peak time</th><td></td></tr></thead><tbody id="listS"></tbody></table>
       </div>
     </section>
   </div>
-  <div>
-    <section>
-      <h2>Power</h2>
+  <div class="split v" data-for="side" data-sign="-1" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize side column" title="Drag to resize, double-click to reset"></div>
+  <div class="col sized" id="side">
+    <section class="sized" id="powerBox">
+      <div class="row" style="justify-content:space-between"><h2>Raw Power</h2><button id="clearBtn" title="Clear max/min">CLEAR</button></div>
       <div class="big" id="dbm">--.- dBm</div>
       <div class="mid" id="watt">-- W</div>
       <div class="grid2 num" style="margin-top:8px">
         <span>Max</span><span><span id="maxDbm">--</span> · <span id="maxW">--</span></span>
         <span>Min</span><span><span id="minDbm">--</span> · <span id="minW">--</span></span>
       </div>
-      <div class="row" style="margin-top:8px"><button id="clearBtn">CLEAR</button></div>
     </section>
-    <section>
+    <div class="split" data-for="powerBox" data-sign="1" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize raw power" title="Drag to resize, double-click to reset"></div>
+    <section id="lossBox">
+      <div class="controls">
+        <label>Attenuator (dB) <input id="att" type="number" min="0" step="0.1"></label>
+        <label>Feeder loss (dB) <input id="feed" type="number" min="0" step="0.1"></label>
+      </div>
+    </section>
+    <section class="sized" id="calcBox">
+      <h2>Calc Power</h2>
+      <div class="big" id="calcDbm">--.- dBm</div>
+      <div class="row"><span class="mid" id="calcW">--</span>
+        <select id="unit" aria-label="Calc power unit"><option>W</option><option>mW</option><option>uW</option><option>nW</option></select></div>
+      <div class="num" style="margin-top:8px">Max <span id="calcMax">--</span></div>
+    </section>
+    <div class="split" data-for="calcBox" data-sign="1" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize calc power" title="Drag to resize, double-click to reset"></div>
+    <section class="sized" id="setBox">
       <h2>Data Set</h2>
       <div class="grid2">
         <label for="freq">Frequency (MHz)</label><input id="freq" type="number" min="0" max="9999" step="1">
@@ -90,20 +143,27 @@
       </div>
       <div class="row" style="margin-top:8px"><button id="sendBtn">Send</button><button id="readBtn">Read</button></div>
     </section>
-    <section>
-      <h2>Data Display</h2>
-      <textarea id="log" readonly aria-label="Command log"></textarea>
-      <div class="num" id="raw" style="margin:6px 0"></div>
-      <div class="row"><button id="exportBtn">Data Export (CSV)</button><button id="logClearBtn">Clear log</button></div>
+    <div class="split" data-for="setBox" data-sign="1" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize data set" title="Drag to resize, double-click to reset"></div>
+    <section class="fill" id="recBox">
+      <div class="row" style="justify-content:space-between"><h2>Record</h2><button id="recBtn" aria-pressed="false">REC</button></div>
+      <label class="row recRow">Time scale <input id="recSpan" type="range" min="0" step="1"><span class="num" id="recSpanLabel"></span></label>
+      <div class="row recRow"><label>Limit <select id="recLimit"></select></label><span class="num" id="recUsed"></span></div>
     </section>
   </div>
 </main>
 <script>
 "use strict";
 const $ = id => document.getElementById(id);
-const DEFAULTS = { vpos: 10, scale: 10, trigOn: false, trig: -30, m1: 100 / 730, m2: 400 / 730 };
-let ui = { ...DEFAULTS, ...JSON.parse(localStorage.getItem("rfpm") || "{}") };
-let TB = [], state = {}, frame = null, running = true, activeMarker = 1;
+const DEFAULTS = { vpos: 10, scale: 10, trigOn: false, trig: -30,
+  // markers (kind M, one x) and sectors (kind S, two x); x = fraction of the screen width
+  items: [{ kind: "M", n: 1, x: [100 / 730] }, { kind: "M", n: 2, x: [400 / 730] }],
+  sizes: {}, att: 0, feed: 0, unit: "mW", recScale: 17,
+  recItems: [] }; // like items, for the recording: x = unix time, so they stay on the data while it scrolls
+let ui = { ...structuredClone(DEFAULTS), ...JSON.parse(localStorage.getItem("rfpm") || "{}") };
+let TB = [], state = {}, frame = null, running = true;
+let recView = false; // the big chart shows the recording instead of the live waveform
+let active = { item: ui.items[0], i: 0 }; // the marker or sector edge the keyboard moves
+let lastDbm = null; // latest raw reading, input of Calc Power
 let stats = null; // {maxDbm, minDbm, maxW, minW}
 
 const save = () => localStorage.setItem("rfpm", JSON.stringify(ui));
@@ -111,6 +171,8 @@ const showErr = msg => { $("err").textContent = msg || ""; };
 
 function fmtTime(us) {
   const a = Math.abs(us);
+  if (a >= 3.6e9) return (us / 3.6e9).toFixed(2) + " h";
+  if (a >= 6e7) return (us / 6e7).toFixed(2) + " min";
   if (a >= 1e6) return (us / 1e6).toFixed(3) + " s";
   if (a >= 1e3) return (us / 1e3).toFixed(2) + " ms";
   return us.toFixed(2) + " us";
@@ -149,75 +211,233 @@ function view() {
   }
   return { usDiv, usSample, n, start };
 }
-function markerInfo(frac, v) {
-  const t = frac * 10 * v.usDiv;
-  const k = Math.min(v.n - 1, Math.round(t / v.usSample));
-  return { t, dbm: frame ? frame.dbm[v.start + k] : null };
+// What the big chart shows: points [time, dBm, average dBm (recording only)] in a window of `span` from t0.
+// Times are us for the live waveform and unix seconds for the recording. Only lo..hi has been loaded.
+function curve() {
+  if (recView) {
+    // the window of the loaded data, not the requested one: drawing old data at a new scale flashes
+    return { t0: rec ? rec.start : 0, span: rec ? rec.end - rec.start : 1, pts: rec ? rec.points : [], lo: rec ? rec.start : 0, hi: rec ? rec.end : 0, near: rec ? rec.gap : 1 };
+  }
+  const v = view(), pts = [];
+  if (frame) for (let k = 0; k < v.n; k++) pts.push([k * v.usSample, frame.dbm[v.start + k]]);
+  return { t0: 0, span: 10 * v.usDiv, pts, lo: -Infinity, hi: Infinity, near: Infinity, v };
+}
+const items = () => recView ? ui.recItems : ui.items;
+const toFrac = (x, c) => recView ? (x - c.t0) / c.span : x; // marker x -> fraction of the screen
+const fromFrac = (f, c) => recView ? c.t0 + f * c.span : f;
+const toTime = (x, c) => recView ? x : x * c.span;
+function pointAt(t, c) { // nearest point, null if there is no data around t
+  let best = null;
+  for (const p of c.pts) if (!best || Math.abs(p[0] - t) < Math.abs(best[0] - t)) best = p;
+  return best && t >= c.lo && t <= c.hi && Math.abs(best[0] - t) <= c.near ? best : null;
+}
+function sectorPeak(t0, t1, c) {
+  if (t0 < c.lo || t1 > c.hi) return null; // partly not loaded: its peak is unknown
+  let best = null;
+  for (const p of c.pts) if (p[0] >= t0 && p[0] <= t1 && (!best || p[1] > best[1])) best = p;
+  return best || pointAt((t0 + t1) / 2, c); // narrower than one sample
 }
 
 // ---- drawing ----
+const AXIS_H = 20; // px under the plot for the time labels
 const cv = $("wave"), ctx = cv.getContext("2d");
 function draw() {
-  const W = cv.width, H = cv.height, v = view();
+  const W = cv.clientWidth, H = cv.clientHeight - AXIS_H, c = curve();
+  const px = t => (t - c.t0) / c.span * W;
   const top = ui.vpos, bottom = ui.vpos - 10 * ui.scale;
   const y = d => (top - d) / (top - bottom) * H;
-  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H);
+  ctx.fillStyle = "#000"; ctx.fillRect(0, 0, W, H + AXIS_H);
   ctx.strokeStyle = "#333"; ctx.lineWidth = 1; ctx.beginPath();
   for (let i = 1; i < 10; i++) { ctx.moveTo(i * W / 10 + .5, 0); ctx.lineTo(i * W / 10 + .5, H); ctx.moveTo(0, i * H / 10 + .5); ctx.lineTo(W, i * H / 10 + .5); }
   ctx.stroke();
   ctx.fillStyle = "#aaa"; ctx.font = "12px monospace";
   for (let i = 0; i <= 10; i += 2) ctx.fillText((top - i * ui.scale).toFixed(0), 4, Math.min(H - 4, Math.max(12, i * H / 10 + 4)));
-  if (ui.trigOn) {
-    ctx.strokeStyle = "#e6b800"; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(0, y(ui.trig)); ctx.lineTo(W, y(ui.trig)); ctx.stroke(); ctx.setLineDash([]);
+  if (ui.trigOn && !recView) {
+    ctx.strokeStyle = "#4fc3f7"; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(0, y(ui.trig)); ctx.lineTo(W, y(ui.trig)); ctx.stroke(); ctx.setLineDash([]);
   }
-  if (frame) {
-    ctx.strokeStyle = "#ff3b30"; ctx.lineWidth = 2; ctx.beginPath();
-    for (let k = 0; k < v.n; k++) {
-      const px = k * v.usSample / (10 * v.usDiv) * W, py = y(frame.dbm[v.start + k]);
-      k ? ctx.lineTo(px, py) : ctx.moveTo(px, py);
-    }
+  for (const [col, color] of recView ? [[2, "#8f887f"], [1, "#ff8c1a"]] : [[1, "#ff8c1a"]]) {
+    ctx.strokeStyle = ctx.fillStyle = color; ctx.lineWidth = 2; ctx.beginPath();
+    const blind = [], line = recView && rec ? [rec.before, ...c.pts, rec.after].filter(Boolean) : c.pts;
+    line.forEach((p, i) => {
+      const q = line[i - 1];
+      if (q && p[0] - q[0] <= c.near) ctx.lineTo(px(p[0]), y(p[col]));
+      else { ctx.moveTo(px(p[0]), y(p[col])); ctx.fillRect(px(p[0]) - 1, y(p[col]) - 1, 2, 2); // a lone point has no line
+        if (q && p[0] - q[0] <= 25) blind.push([q, p]);
+      }
+    });
     ctx.stroke();
+    if (blind.length) { // dashed: the meter sent nothing in between; over 25 s it is a pause, no line at all
+      ctx.globalAlpha = .5; ctx.lineWidth = 1; ctx.setLineDash([4, 4]); ctx.beginPath();
+      for (const [q, p] of blind) { ctx.moveTo(px(q[0]), y(q[col])); ctx.lineTo(px(p[0]), y(p[col])); }
+      ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    }
   }
-  for (const [i, frac] of [[1, ui.m1], [2, ui.m2]]) {
-    const x = Math.round(frac * W) + .5;
-    ctx.strokeStyle = i === activeMarker && document.activeElement === cv ? "#4fc3f7" : "#fff";
-    ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
-    ctx.fillStyle = "#fff"; ctx.fillText("M" + i, x + 4, H - 6);
+  if (recView) {
+    ctx.textAlign = "right";
+    ctx.fillStyle = "#ff8c1a"; ctx.fillText("Max", W - 40, 14);
+    ctx.fillStyle = "#b0a89e"; ctx.fillText("Avg", W - 6, 14);
+    ctx.textAlign = "left";
+    if (!c.pts.length) ctx.fillText(rec && rec.on ? "Waiting for data" : "No recorded data here", 50, 40);
   }
-  const a = markerInfo(ui.m1, v), b = markerInfo(ui.m2, v), d = b.t - a.t;
-  $("m1t").textContent = fmtTime(a.t); $("m1v").textContent = a.dbm == null ? "--" : fmtDbm(a.dbm);
-  $("m2t").textContent = fmtTime(b.t); $("m2v").textContent = b.dbm == null ? "--" : fmtDbm(b.dbm);
-  $("dt").textContent = fmtTime(d); $("df").textContent = fmtFreq(1e6 / Math.abs(d));
-  $("tbLabel").textContent = fmtTime(10 * v.usDiv) + " - " + (1000 / v.usSample).toFixed(2) + " KSa/s";
+  const first = items().find(it => it.kind === "M");
+  const tenths = t => recView ? elapsed(t, c.span < 10 ? 6 : 1) : fmtTime(t), usPer = recView ? 1e6 : 1;
+  for (const it of items()) {
+    const isM = it.kind === "M", color = isM ? "#fff" : "#7ddc7d";
+    let cells;
+    if (isM) {
+      const t = toTime(it.x[0], c), a = pointAt(t, c), d = (t - toTime(first.x[0], c)) * usPer;
+      cells = [tenths(t), a ? fmtDbm(a[1]) : "--", it === first ? "--" : fmtTime(d), it === first ? "--" : fmtFreq(1e6 / Math.abs(d))];
+    } else {
+      const [t0, t1] = it.x.map(x => toTime(x, c)).sort((a, b) => a - b), a = sectorPeak(t0, t1, c);
+      cells = [tenths(t0), tenths(t1), a ? fmtDbm(a[1]) : "--", a ? tenths(a[0]) : "--"];
+      ctx.fillStyle = "rgba(125,220,125,.13)"; ctx.fillRect(px(t0), 0, px(t1) - px(t0), H);
+      if (a) { ctx.fillStyle = color; ctx.beginPath(); ctx.arc(px(a[0]), y(a[1]), 4, 0, 7); ctx.fill(); }
+    }
+    const fr = it.x.map(x => toFrac(x, c));
+    fr.forEach((frac, i) => {
+      const x = Math.round(frac * W) + .5;
+      ctx.strokeStyle = active.item === it && active.i === i && document.activeElement === cv ? "#ff8c1a" : color;
+      ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, 0); ctx.lineTo(x, H); ctx.stroke();
+    });
+    ctx.fillStyle = color; ctx.fillText(it.kind + it.n, Math.min(...fr) * W + 4, isM ? H - 6 : 24);
+    const row = rows.get(it);
+    if (row) cells.forEach((c, i) => { row.cells[i + 1].textContent = c; });
+  }
+  // time axis, drawn last so a trace below the bottom level cannot run into it
+  ctx.fillStyle = "#161616"; ctx.fillRect(0, H, W, AXIS_H);
+  ctx.fillStyle = "#aaa";
+  const span = c.span, [div, unit] = span >= 1e6 ? [1e6, "s"] : span >= 1e3 ? [1e3, "ms"] : [1, "us"];
+  const digits = Math.max(0, Math.ceil(-Math.log10(span / 10) - 1e-9));
+  const label = i => recView && rec ? elapsed(c.t0 + i * span / 10, digits) : +(i * span / 10 / div).toFixed(3) + " " + unit;
+  const room = 1.5 * Math.max(ctx.measureText(label(0)).width, ctx.measureText(label(10)).width) + 12; // 1.5: the outer labels are not centred
+  for (let i = 0; i <= 10; i += [1, 2, 5].find(k => k * W / 10 >= room) || 10) {
+    ctx.textAlign = i === 0 ? "left" : i === 10 ? "right" : "center";
+    ctx.fillText(label(i), i * W / 10, H + 15);
+  }
+  ctx.textAlign = "left";
+  $("tbLabel").textContent = recView ? (recEnd == null ? "Latest " : "History ") + (SPANS[ui.recScale][0] ? SPANS[ui.recScale][1] : fmtTime(span * 1e6))
+    : fmtTime(span) + " - " + (1000 / c.v.usSample).toFixed(2) + " KSa/s";
 }
 let drawQueued = false;
 const redraw = () => { if (!drawQueued) { drawQueued = true; requestAnimationFrame(() => { drawQueued = false; draw(); }); } };
 
-// ---- markers: drag with pointer, or keys 1/2 + arrows ----
+new ResizeObserver(() => {
+  const dpr = devicePixelRatio || 1;
+  cv.width = Math.round(cv.clientWidth * dpr); cv.height = Math.round(cv.clientHeight * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  draw(); // now, not queued: setting the size cleared the canvas
+}).observe(cv);
+
+// ---- panel sizes: drag a splitter, or focus it and use the arrow keys ----
+const splits = [...document.querySelectorAll(".split")];
+function applySizes() {
+  for (const sp of splits) {
+    const px = ui.sizes[sp.dataset.for], el = $(sp.dataset.for);
+    if (px) el.style.setProperty("--size", px + "px"); else el.style.removeProperty("--size");
+  }
+  for (const sp of splits) sp.setAttribute("aria-valuenow", Math.round($(sp.dataset.for).getBoundingClientRect()[sp.classList.contains("v") ? "width" : "height"]));
+}
+for (const sp of splits) {
+  const el = $(sp.dataset.for), sign = +sp.dataset.sign, vert = sp.classList.contains("v");
+  const fill = el.parentElement.querySelector(":scope > .fill");
+  const size = e => e.getBoundingClientRect()[vert ? "width" : "height"];
+  const min = e => parseFloat(getComputedStyle(e)[vert ? "minWidth" : "minHeight"]) || 0;
+  const pos = e => vert ? e.clientX : e.clientY;
+  const resize = px => {
+    const max = size(el) + size(fill) - min(fill);
+    ui.sizes = { ...ui.sizes, [el.id]: Math.round(Math.max(min(el), Math.min(max, px))) };
+    applySizes();
+  };
+  let from = null;
+  sp.addEventListener("pointerdown", e => { from = { pos: pos(e), size: size(el) }; sp.setPointerCapture(e.pointerId); sp.classList.add("active"); });
+  sp.addEventListener("pointermove", e => { if (from && pos(e) !== from.pos) resize(from.size + sign * (pos(e) - from.pos)); });
+  sp.addEventListener("lostpointercapture", () => { from = null; sp.classList.remove("active"); save(); });
+  sp.addEventListener("dblclick", () => { ui.sizes = { ...ui.sizes, [el.id]: undefined }; applySizes(); save(); });
+  sp.addEventListener("keydown", e => {
+    const dir = { [vert ? "ArrowLeft" : "ArrowUp"]: -1, [vert ? "ArrowRight" : "ArrowDown"]: 1 }[e.key];
+    if (dir) { e.preventDefault(); resize(size(el) + sign * dir * 20); save(); }
+  });
+}
+
+// ---- marker and sector list ----
+const rows = new Map(); // item -> its table row; draw() fills in the values
+function renderItems() {
+  rows.clear();
+  $("listM").replaceChildren(); $("listS").replaceChildren();
+  if (!items().includes(active.item)) active = { item: items()[0], i: 0 };
+  for (const it of items()) {
+    const row = $("list" + it.kind).insertRow(), name = it.kind + it.n;
+    for (let i = 0; i < 6; i++) row.insertCell();
+    row.cells[0].textContent = name;
+    const del = document.createElement("button");
+    del.textContent = "✕"; del.title = "Delete " + name; del.setAttribute("aria-label", del.title);
+    del.onclick = () => { setItems(items().filter(o => o !== it)); renderItems(); };
+    row.cells[5].append(del);
+    rows.set(it, row);
+  }
+  redraw();
+}
+const setItems = list => { ui[recView ? "recItems" : "items"] = list; save(); };
+function addItem(kind) {
+  let n = 1;
+  while (items().some(it => it.kind === kind && it.n === n)) n++; // lowest free number
+  const a = kind === "M" ? (n * 0.23) % 0.9 + 0.05 : (n * 0.2) % 0.8; // spread new ones over the screen
+  const c = curve(), item = { kind, n, x: (kind === "M" ? [a] : [a, a + 0.15]).map(f => fromFrac(f, c)) };
+  setItems([...items(), item].sort((p, q) => p.n - q.n));
+  active = { item, i: 0 };
+  renderItems();
+}
+$("addM").onclick = () => addItem("M");
+$("addS").onclick = () => addItem("S");
+
+// ---- markers and sector edges: drag with pointer, or arrow keys ----
 const fracAt = e => { const r = cv.getBoundingClientRect(); return Math.min(1, Math.max(0, (e.clientX - r.left) / r.width)); };
-let dragging = 0;
+const handles = () => items().flatMap(item => item.x.map((_, i) => ({ item, i })));
+function handleAt(e) { // nearest one within 10 px
+  const f = fracAt(e), c = curve(), dist = h => Math.abs(toFrac(h.item.x[h.i], c) - f);
+  const h = handles().sort((a, b) => dist(a) - dist(b))[0];
+  return h && dist(h) <= 10 / cv.clientWidth ? h : null;
+}
+let dragging = null;
 cv.addEventListener("pointerdown", e => {
-  const f = fracAt(e), tol = 10 / cv.getBoundingClientRect().width;
-  dragging = Math.abs(f - ui.m1) <= tol ? 1 : Math.abs(f - ui.m2) <= tol ? 2 : 0;
-  if (dragging) { activeMarker = dragging; cv.setPointerCapture(e.pointerId); }
+  dragging = handleAt(e);
+  if (dragging) { active = dragging; cv.setPointerCapture(e.pointerId); }
 });
 cv.addEventListener("pointermove", e => {
-  const tol = 10 / cv.getBoundingClientRect().width, f = fracAt(e);
-  cv.style.cursor = dragging || Math.abs(f - ui.m1) <= tol || Math.abs(f - ui.m2) <= tol ? "ew-resize" : "default";
-  if (dragging) { ui["m" + dragging] = f; redraw(); }
+  cv.style.cursor = dragging || handleAt(e) ? "ew-resize" : "default";
+  if (dragging) { dragging.item.x[dragging.i] = fromFrac(fracAt(e), curve()); redraw(); }
 });
-cv.addEventListener("pointerup", () => { if (dragging) { dragging = 0; save(); } });
+cv.addEventListener("pointerup", () => { if (dragging) { dragging = null; save(); } });
 cv.addEventListener("keydown", e => {
-  if (e.key === "1" || e.key === "2") { activeMarker = +e.key; redraw(); return; }
+  const hs = handles(), at = hs.findIndex(h => h.item === active.item && h.i === active.i);
+  if (at < 0) return;
   const step = e.shiftKey ? 0.05 : 1 / 730;
-  if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+  if (e.key === "ArrowUp" || e.key === "ArrowDown") {
     e.preventDefault();
-    const k = "m" + activeMarker;
-    ui[k] = Math.min(1, Math.max(0, ui[k] + (e.key === "ArrowLeft" ? -step : step)));
+    active = hs[(at + (e.key === "ArrowUp" ? -1 : 1) + hs.length) % hs.length];
+    redraw();
+  } else if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+    e.preventDefault();
+    const { item, i } = active, c = curve();
+    item.x[i] = fromFrac(Math.min(1, Math.max(0, toFrac(item.x[i], c) + (e.key === "ArrowLeft" ? -step : step))), c);
     save(); redraw();
   }
 });
 cv.addEventListener("focus", redraw); cv.addEventListener("blur", redraw);
+
+// ---- calc power: raw reading plus the losses in front of the meter ----
+const PER_W = { W: 1, mW: 1e3, uW: 1e6, nW: 1e9 };
+function drawCalc() {
+  if (lastDbm == null) return;
+  const loss = ui.att + ui.feed;
+  const inUnit = dbm => { // from dBm, not the device's W value: that one only resolves 0.01 uW
+    const v = 10 ** ((dbm - 30) / 10) * PER_W[ui.unit];
+    return v >= 1e7 ? v.toExponential(3) : v >= 1000 ? v.toFixed(1) : v.toPrecision(4);
+  };
+  $("calcDbm").textContent = fmtDbm(lastDbm + loss);
+  $("calcW").textContent = inUnit(lastDbm + loss);
+  $("calcMax").textContent = stats ? fmtDbm(stats.maxDbm + loss) + " · " + inUnit(stats.maxDbm + loss) + " " + ui.unit : "--";
+}
 
 // ---- frames ----
 function onFrame(f) {
@@ -226,7 +446,7 @@ function onFrame(f) {
   const last = f.dbm.length - 1;
   $("dbm").textContent = fmtDbm(f.dbm[last]);
   $("watt").textContent = fmtW(f.w[last]);
-  $("raw").textContent = f.raw + "A";
+  lastDbm = f.dbm[last];
   if (!stats) stats = { maxDbm: -Infinity, minDbm: Infinity, maxW: -Infinity, minW: Infinity };
   for (let i = 0; i <= last; i++) {
     stats.maxDbm = Math.max(stats.maxDbm, f.dbm[i]); stats.minDbm = Math.min(stats.minDbm, f.dbm[i]);
@@ -234,13 +454,8 @@ function onFrame(f) {
   }
   $("maxDbm").textContent = fmtDbm(stats.maxDbm); $("minDbm").textContent = fmtDbm(stats.minDbm);
   $("maxW").textContent = fmtW(stats.maxW); $("minW").textContent = fmtW(stats.minW);
+  drawCalc();
   redraw();
-}
-function log(text) {
-  const t = $("log");
-  t.value += new Date().toLocaleTimeString() + "  " + text + "\n";
-  if (t.value.length > 20000) t.value = t.value.slice(-15000);
-  t.scrollTop = t.scrollHeight;
 }
 function onState(s) {
   const prevTb = state.timebase;
@@ -261,7 +476,6 @@ function connectEvents() {
     const ev = JSON.parse(m.data);
     if (ev.type === "frame") onFrame(ev);
     else if (ev.type === "state") onState(ev);
-    else if (ev.type === "log") log(ev.text);
   };
   es.onerror = () => { $("status").textContent = "Server unreachable, retrying..."; $("status").classList.remove("on"); };
 }
@@ -277,31 +491,152 @@ async function refreshPorts() {
   onState(s);
 }
 
+// ---- record: the server writes to its disk; this only shows and controls it ----
+let rec = null, recTimer = 0, recBusy = false, recAgain = false;
+let recForward = false; // direction of the last scroll step
+let recEnd = null; // right edge of the chart when looking at the past, null = follow the latest data
+// seconds across the chart, from the same 10 us/div as the live waveform
+const SPANS = [[1e-4, "100 us"], [2e-4, "200 us"], [5e-4, "500 us"], [1e-3, "1 ms"], [2e-3, "2 ms"], [5e-3, "5 ms"], [.01, "10 ms"], [.02, "20 ms"], [.05, "50 ms"],
+  [.1, "100 ms"], [.2, "200 ms"], [.5, "500 ms"], [1, "1 s"], [2, "2 s"], [5, "5 s"], [10, "10 s"], [30, "30 s"], [60, "1 min"], [300, "5 min"], [900, "15 min"], [3600, "1 h"], [21600, "6 h"], [86400, "1 day"], [604800, "7 days"], [0, "All"]];
+const fmtBytes = b => b >= 1e9 ? +(b / 1e9).toFixed(2) + " GB" : b >= 1e6 ? +(b / 1e6).toFixed(1) + " MB" : Math.round(b / 1e3) + " KB";
+function elapsed(t, digits) { // time since REC was pressed; data from before that is negative
+  const e = t - rec.began, n = Math.round(Math.abs(e) * 10 ** digits), sec = Math.floor(n / 10 ** digits);
+  const p2 = n => String(n).padStart(2, "0"), h = Math.floor(sec / 3600);
+  return (e < 0 && n ? "-" : "") + (h ? h + ":" : "") + p2(Math.floor(sec / 60) % 60) + ":" + p2(sec % 60) + (digits ? "." + String(n % 10 ** digits).padStart(digits, "0") : "");
+}
+function recWindow() {
+  if (!rec) return { start: 0, end: 1 };
+  const span = SPANS[ui.recScale][0];
+  if (!span) return { start: Math.min(rec.first, rec.last - 1), end: rec.last };
+  const end = recEnd == null ? rec.last : recEnd;
+  return { start: end - span, end };
+}
+function scrollRec(end, forward = false) {
+  recForward = forward;
+  const span = SPANS[ui.recScale][0];
+  if (!rec || !span) return;
+  recEnd = end >= rec.last || rec.last - rec.first <= span ? null : Math.max(rec.first + span, end);
+  syncPan(); redraw(); pollRec();
+}
+function syncPan() {
+  const pan = $("recPan"), span = SPANS[ui.recScale][0];
+  pan.hidden = !recView;
+  pan.disabled = !rec || !span || rec.last - rec.first <= span;
+  if (pan.disabled) { pan.min = 0; pan.max = 1; pan.step = 1; pan.value = 1; return; }
+  if (recEnd != null && recEnd < rec.first) recEnd = rec.first + span; // that part has been deleted by now
+  pan.min = rec.first + span; pan.max = rec.last; pan.step = Math.min(span, pan.max - pan.min) / 20;
+  pan.value = recEnd == null ? rec.last : recEnd;
+  pan.setAttribute("aria-valuetext", recEnd == null ? "Latest" : elapsed(recEnd, 1));
+}
+function setView(on) {
+  recView = on;
+  recEnd = null;
+  $("waveTitle").textContent = on ? "Record" : "Wave";
+  $("viewBtn").textContent = on ? "Show live wave" : "Show record";
+  $("trigOn").disabled = $("trig").disabled = on;
+  syncPan(); renderItems();
+}
+async function pollRec() {
+  if (recBusy) { recAgain = true; return; } // fetch once more when the running request is done
+  clearTimeout(recTimer);
+  recBusy = true;
+  let next = 5000;
+  try {
+    const r = await fetch("/api/record?span=" + SPANS[ui.recScale][0] + (recEnd == null ? "" : "&end=" + recEnd + "&forward=" + +recForward)), j = await r.json();
+    if (!r.ok) throw new Error(j.error);
+    if (j.error && j.error !== (rec && rec.error)) showErr("Recording stopped: " + j.error);
+    const started = j.on && !(rec && rec.on), stopped = !j.on && rec && rec.on;
+    rec = j;
+    if (recEnd != null && !recAgain) recEnd = rec.end; // the server skips the blind time between frames
+    if (!$("recLimit").options.length) $("recLimit").innerHTML = rec.limits.map(n => `<option value="${n}">${fmtBytes(n)}</option>`).join("");
+    if (document.activeElement !== $("recLimit")) $("recLimit").value = rec.limit;
+    $("recBtn").textContent = rec.on ? "STOP REC" : "REC";
+    $("recBtn").classList.toggle("on", rec.on); $("recBtn").setAttribute("aria-pressed", rec.on);
+    $("recUsed").textContent = "Used " + fmtBytes(rec.used); $("recUsed").title = "Saved in " + rec.folder;
+    if (started || stopped) setView(started); else { syncPan(); redraw(); }
+    if (rec.on) next = Math.min(10000, Math.max(rec.end - rec.start <= 5 && recEnd == null ? 250 : 1000, (rec.end - rec.start) / 1200 * 1000));
+  } catch { /* server gone: the status in the header says so; keep trying */ }
+  recBusy = false;
+  if (recAgain) { recAgain = false; pollRec(); } else recTimer = setTimeout(pollRec, next);
+}
+cv.addEventListener("wheel", e => { // up = back in time
+  if (!recView) return;
+  e.preventDefault();
+  const w = recWindow(), px = (e.deltaY + e.deltaX) * (e.deltaMode ? 33 : 1);
+  scrollRec(w.end + px / 1000 * (w.end - w.start), px > 0);
+}, { passive: false });
+const setRec = body => api("/api/record", body).catch(() => {}).then(pollRec);
+
 // ---- controls ----
 function syncInputs() {
   $("vpos").value = ui.vpos; $("scale").value = ui.scale; $("trigOn").checked = ui.trigOn; $("trig").value = ui.trig;
+  $("att").value = ui.att; $("feed").value = ui.feed; $("unit").value = ui.unit;
+  $("recSpan").max = SPANS.length - 1; $("recSpan").value = ui.recScale; showSpan();
 }
 $("vpos").onchange = e => { ui.vpos = +e.target.value || 0; save(); redraw(); };
-$("scale").onchange = e => { ui.scale = +e.target.value; save(); redraw(); };
+function fitTop() { // after a scale change: move V-Position so the curve is on screen
+  const pts = curve().pts, h = 10 * ui.scale;
+  if (!pts.length) return;
+  let lo = Infinity, hi = -Infinity;
+  for (const p of pts) { lo = Math.min(lo, p[1], p[2] ?? p[1]); hi = Math.max(hi, p[1]); }
+  const fits = top => hi <= top && lo >= top - h;
+  if (fits(DEFAULTS.vpos)) ui.vpos = DEFAULTS.vpos;
+  else if (hi - lo > h) ui.vpos = Math.ceil(hi / ui.scale) * ui.scale; // cannot fit: show the peaks
+  else if (!fits(ui.vpos)) {
+    const top = Math.ceil(((hi + lo) / 2 + h / 2) / ui.scale) * ui.scale;
+    ui.vpos = fits(top) ? top : hi;
+  }
+  $("vpos").value = ui.vpos;
+}
+$("scale").onchange = e => { ui.scale = +e.target.value; fitTop(); save(); redraw(); };
 $("trigOn").onchange = e => { ui.trigOn = e.target.checked; save(); redraw(); };
 $("trig").onchange = e => { ui.trig = +e.target.value; save(); redraw(); };
+for (const k of ["att", "feed"]) {
+  $(k).oninput = e => { ui[k] = Math.max(0, +e.target.value || 0); save(); drawCalc(); };
+  $(k).onchange = e => { e.target.value = ui[k]; }; // show the value in use after bad or negative input
+}
+$("unit").onchange = e => { ui.unit = e.target.value; save(); drawCalc(); };
+const showSpan = () => { $("recSpanLabel").textContent = SPANS[ui.recScale][1]; $("recSpan").setAttribute("aria-valuetext", SPANS[ui.recScale][1]); };
+$("recSpan").oninput = e => {
+  // looking at the past: zoom around the selected marker or sector peak if it is on screen, else the middle of the data
+  const c = curve(), it = recView && active.item, xs = it ? [...it.x].sort((a, b) => a - b) : [];
+  const p = xs.length === 2 ? sectorPeak(...xs, c) : xs.length ? pointAt(xs[0], c) : null;
+  const at = p && p[0] >= c.lo && p[0] <= c.hi ? p[0] : c.pts.length ? (c.pts[0][0] + c.pts[c.pts.length - 1][0]) / 2 : (c.lo + c.hi) / 2;
+  ui.recScale = +e.target.value; save();
+  if (recEnd != null) { const span = SPANS[ui.recScale][0]; recEnd = Math.min(rec.last, Math.max(rec.first + span, at + span / 2)); recForward = false; }
+  showSpan(); syncPan(); redraw(); pollRec(); };
+$("recPan").oninput = e => { const p = e.target; scrollRec(+p.value > p.max - p.step ? Infinity : +p.value); };
+$("viewBtn").onclick = () => { setView(!recView); pollRec(); };
+$("recBtn").onclick = () => setRec({ on: !(rec && rec.on) });
+$("recLimit").onchange = e => {
+  const limit = +e.target.value;
+  e.target.blur(); // lets pollRec show the limit in force again
+  if (rec.used > limit && !confirm(`${fmtBytes(rec.used)} is recorded. A ${fmtBytes(limit)} limit deletes the oldest data now. Continue?`)) return pollRec();
+  setRec({ limit });
+};
 $("tb").onchange = e => api("/api/timebase", { step: +e.target.value }).catch(() => {});
 $("runBtn").onclick = () => {
   running = !running;
   $("runBtn").textContent = running ? "STOP" : "RUN";
   $("runBtn").classList.toggle("stopped", !running);
+  if (recView && rec) { recEnd = running ? null : rec.end; syncPan(); redraw(); pollRec(); } // hold the chart, or back to the latest
 };
-$("resetBtn").onclick = () => { ui = { ...DEFAULTS }; save(); syncInputs(); api("/api/timebase", { step: 1 }).catch(() => {}); redraw(); };
-$("clearBtn").onclick = () => { stats = null; ["maxDbm", "minDbm", "maxW", "minW"].forEach(id => $(id).textContent = "--"); };
+$("resetBtn").onclick = () => { ui = { ...structuredClone(DEFAULTS), att: ui.att, feed: ui.feed, recScale: ui.recScale }; recEnd = null; /* losses describe the setup, not the display */ save(); syncInputs(); applySizes(); renderItems(); api("/api/timebase", { step: 1 }).catch(() => {}); redraw(); };
+$("clearBtn").onclick = () => { stats = null; ["maxDbm", "minDbm", "maxW", "minW"].forEach(id => $(id).textContent = "--"); drawCalc(); };
 $("refreshBtn").onclick = () => refreshPorts().catch(() => {});
 $("connBtn").onclick = () => (state.connected ? api("/api/disconnect", {}) : api("/api/connect", { port: $("port").value })).catch(() => {});
 $("sendBtn").onclick = () => api("/api/set", { freq: +$("freq").value, offset: +$("offset").value }).catch(() => {});
 $("readBtn").onclick = () => api("/api/read", {}).catch(() => {});
-$("logClearBtn").onclick = () => { $("log").value = ""; };
+const localTime = t => { // with us, which Date cannot hold
+  const sec = Math.floor(t), d = new Date(sec * 1000);
+  return new Date(sec * 1000 - d.getTimezoneOffset() * 60000).toISOString().slice(0, 19).replace("T", " ") + (t - sec).toFixed(6).slice(1);
+};
 $("exportBtn").onclick = () => {
-  if (!frame) return showErr("No waveform data yet");
-  const v = view(), rows = ["index,time_us,dBm,W"];
-  for (let k = 0; k < v.n; k++) rows.push([k, k * v.usSample, frame.dbm[v.start + k], frame.w[v.start + k]].join(","));
+  const shown = recView && rec ? rec.points.filter(p => p[0] >= rec.start && p[0] <= rec.end) : [];
+  if (recView ? !shown.length : !frame) return showErr("No data to export");
+  const v = view(), rows = [recView ? "time,elapsed_s,max_dBm,avg_dBm" : "index,time_us,dBm,W"];
+  if (recView) for (const [t, max, avg] of shown) rows.push([localTime(t), (t - rec.began).toFixed(6), max, avg].join(","));
+  else for (let k = 0; k < v.n; k++) rows.push([k, k * v.usSample, frame.dbm[v.start + k], frame.w[v.start + k]].join(","));
   const d = new Date(), p = x => String(x).padStart(2, "0");
   const name = `${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.csv`;
   const a = document.createElement("a");
@@ -310,6 +645,9 @@ $("exportBtn").onclick = () => {
 };
 
 syncInputs();
+applySizes();
+setView(false);
+pollRec();
 refreshPorts().then(connectEvents, connectEvents);
 </script>
 </body>

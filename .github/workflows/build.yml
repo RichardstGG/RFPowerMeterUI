@@ -1,0 +1,64 @@
+name: build
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller
+      - run: python -m unittest
+      - run: pyinstaller --onefile --name RFPowerMeter --paths . --add-data "rfpm/static;rfpm/static" rfpm/__main__.py
+      - name: Smoke test the exe (no meter attached)
+        shell: pwsh
+        run: |
+          $p = Start-Process dist/RFPowerMeter.exe -ArgumentList '--port','8099','--no-browser' -PassThru
+          Start-Sleep 8
+          $page = Invoke-WebRequest http://127.0.0.1:8099/ -UseBasicParsing
+          if ($page.Content -notmatch 'USB RF Power Meter') { throw 'page not served' }
+          $state = Invoke-RestMethod http://127.0.0.1:8099/api/state
+          if ($state.timebases.Count -ne 21) { throw 'bad /api/state' }
+          Stop-Process $p
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RFPowerMeter-windows
+          path: dist/RFPowerMeter.exe
+  linux:
+    runs-on: ubuntu-22.04 # old on purpose: the AppImage needs at least the glibc it was built with
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt pyinstaller
+      - run: python -m unittest
+      - run: pyinstaller --onedir --name RFPowerMeter --paths . --add-data "rfpm/static:rfpm/static" rfpm/__main__.py
+      - name: Build the AppImage
+        run: |
+          curl -fsSLO https://github.com/AppImage/appimagetool/releases/download/1.9.1/appimagetool-x86_64.AppImage
+          curl -fsSLO https://github.com/AppImage/type2-runtime/releases/download/20251108/runtime-x86_64
+          sha256sum -c <<'EOF'
+          ed4ce84f0d9caff66f50bcca6ff6f35aae54ce8135408b3fa33abfc3cb384eb0  appimagetool-x86_64.AppImage
+          2fca8b443c92510f1483a883f60061ad09b46b978b2631c807cd873a47ec260d  runtime-x86_64
+          EOF
+          mkdir -p AppDir/usr
+          cp -r dist/RFPowerMeter AppDir/usr/bin
+          cp packaging/rfpowermeter.svg packaging/rfpowermeter.desktop AppDir/
+          ln -s usr/bin/RFPowerMeter AppDir/AppRun
+          chmod +x appimagetool-x86_64.AppImage
+          ARCH=x86_64 ./appimagetool-x86_64.AppImage --appimage-extract-and-run --runtime-file runtime-x86_64 AppDir RFPowerMeter-x86_64.AppImage
+      - name: Smoke test the AppImage (no meter attached)
+        run: |
+          ./RFPowerMeter-x86_64.AppImage --appimage-extract-and-run --port 8099 --no-browser &
+          sleep 8
+          curl -fsS http://127.0.0.1:8099/ | grep -q 'USB RF Power Meter'
+          curl -fsS http://127.0.0.1:8099/api/state | python -c 'import json,sys; assert len(json.load(sys.stdin)["timebases"]) == 21'
+          kill %1
+      - uses: actions/upload-artifact@v4
+        with:
+          name: RFPowerMeter-linux
+          path: RFPowerMeter-x86_64.AppImage
