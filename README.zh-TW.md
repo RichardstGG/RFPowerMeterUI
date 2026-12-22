@@ -157,7 +157,7 @@ py -m rfpm
 <details>
 <summary><b>雙擊執行 AppImage 後，要怎麼結束？</b></summary>
 
-雙擊執行時，程式會在背景運作，不會出現視窗。要結束的話，在終端機執行 `pkill RFPowerMeter`。
+雙擊執行時，程式會在背景運作，不會出現視窗。要結束的話，在終端機執行 `pkill -f 'RFPowerMeter.*AppImage'`。
 如果只是關掉了網頁，再雙擊一次 AppImage，就會打開正在執行的那個頁面。
 
 </details>
@@ -197,7 +197,7 @@ py -m rfpm
 <details>
 <summary><b>哪些環境測試過？</b></summary>
 
-在 Linux 上從原始碼執行，已用真的功率計測試過。Windows 程式和 AppImage 有自動測試，但還沒接過真的功率計。
+Linux 上的原始碼版和 AppImage 都已用真的功率計測試過。Windows 程式有自動測試，但還沒接過真的功率計。
 樹莓派的用法還沒在實機上試過，歡迎[回報使用狀況](https://github.com/RichardstGG/RFPowerMeter/issues)。
 
 </details>
