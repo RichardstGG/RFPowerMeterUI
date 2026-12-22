@@ -87,17 +87,21 @@ jobs:
           done
           kill %1
       - name: Smoke test the window
-        run: |
-          cat > window.sh <<'EOF'
-          ./RFPowerMeter-x86_64.AppImage --appimage-extract-and-run --port 8098 &
-          for i in $(seq 40); do sleep 1; curl -s http://127.0.0.1:9222/json | grep -q 'USB RF Power Meter' && break; done
-          curl -fsS http://127.0.0.1:9222/json | grep 'USB RF Power Meter'
-          xdotool search --name '^RF Power Meter$'
-          pkill -TERM -f 'AppRun --port 8098'
-          wait %1
-          EOF
-          QTWEBENGINE_REMOTE_DEBUGGING=9222 timeout 90 xvfb-run -a bash -e window.sh
+        run: timeout 90 xvfb-run -a bash packaging/test-window.sh ./RFPowerMeter-x86_64.AppImage
       - uses: actions/upload-artifact@v4
         with:
           name: RFPowerMeter-linux
           path: RFPowerMeter-x86_64.AppImage
+  linux-newer: # libraries in the AppImage must not get in the way of a newer system's graphics driver
+    needs: linux
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: RFPowerMeter-linux
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y xvfb xdotool libegl1 libgl1 libgl1-mesa-dri libgbm1
+          chmod +x RFPowerMeter-x86_64.AppImage
+          timeout 90 xvfb-run -a bash packaging/test-window.sh ./RFPowerMeter-x86_64.AppImage
