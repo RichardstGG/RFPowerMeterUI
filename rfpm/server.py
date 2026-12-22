@@ -1,5 +1,7 @@
 """HTTP UI and JSON/SSE API around one Meter, shared by every browser on the LAN."""
 import argparse
+import errno
+import http.client
 import json
 import os
 import queue
@@ -97,36 +99,75 @@ def make_handler(meter, recorder):
     return Handler
 
 
+PORTS = range(8080, 8090)  # the first free one is used
+
+
+class Server(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = os.name != "nt"  # on Windows it would let two programs share the port
+
+
+def is_running(host, port):
+    """True if this program already answers on the port."""
+    conn = http.client.HTTPConnection(host, port, timeout=1)
+    try:
+        conn.request("GET", "/api/state")
+        return "timebases" in json.loads(conn.getresponse().read())
+    except (OSError, http.client.HTTPException, ValueError, TypeError):
+        return False
+    finally:
+        conn.close()
+
+
+def open_page(url):
+    if getattr(sys, "frozen", False) and sys.platform == "linux":
+        # PyInstaller points this at its own libraries, which can stop the browser from starting
+        os.environ.pop("LD_LIBRARY_PATH", None)
+        if "LD_LIBRARY_PATH_ORIG" in os.environ:
+            os.environ["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH_ORIG"]
+    webbrowser.open(url)  # returns False without error when no browser is available
+
+
 def main():
     ap = argparse.ArgumentParser(description="RF-Power-Meter-V5.0 web host software")
     ap.add_argument("--host", default="0.0.0.0", help="listen address (default: all interfaces, LAN reachable)")
-    ap.add_argument("--port", type=int, default=8080)
+    ap.add_argument("--port", type=int, help="HTTP port (default: the first free one from 8080 to 8089)")
     ap.add_argument("--serial", help="serial port, e.g. COM5 or /dev/ttyACM0 (default: auto-detect)")
     ap.add_argument("--no-browser", action="store_true", help="do not open the page in a browser on start")
     args = ap.parse_args()
 
     meter = Meter()
     recorder = Recorder(meter)
+    handler = make_handler(meter, recorder)
+    local = "localhost" if args.host == "0.0.0.0" else args.host
+    # Get the port before the meter: a second start must not take the meter from the running one.
+    ports = PORTS if args.port is None else [args.port]
+    for port in ports:
+        url = "http://%s:%d/" % (local, port)
+        if is_running(local, port):
+            print("already running at", url, "- use --port to start another one", flush=True)
+            if not args.no_browser:
+                open_page(url)
+            return
+        try:
+            server = Server((args.host, port), handler)
+            break
+        except OSError as e:
+            if e.errno not in (errno.EADDRINUSE, errno.EACCES) or port == ports[-1]:
+                sys.exit("cannot listen on port %d: %s" % (port, e))
     try:
         meter.connect(args.serial)
         print("connected to", meter.state["port"], flush=True)
-    except OSError as e:
-        print("not connected:", e, "- connect from the web page")
-    server = ThreadingHTTPServer((args.host, args.port), make_handler(meter, recorder))
-    server.daemon_threads = True
-    url = "http://%s:%d/" % ("localhost" if args.host == "0.0.0.0" else args.host, args.port)
+    except (OSError, ValueError) as e:
+        print("not connected:", e, "- connect from the web page", flush=True)
     print("open", url, flush=True)
     if not args.no_browser:
-        if getattr(sys, "frozen", False) and sys.platform == "linux":
-            # PyInstaller points this at its own libraries, which can stop the browser from starting
-            os.environ.pop("LD_LIBRARY_PATH", None)
-            if "LD_LIBRARY_PATH_ORIG" in os.environ:
-                os.environ["LD_LIBRARY_PATH"] = os.environ["LD_LIBRARY_PATH_ORIG"]
-        webbrowser.open(url)  # returns False without error when no browser is available
+        open_page(url)
     try:
         server.serve_forever()
     except KeyboardInterrupt:
         pass
     finally:
+        server.server_close()
         recorder.stop()
         meter.disconnect()
