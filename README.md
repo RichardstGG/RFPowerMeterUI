@@ -157,7 +157,7 @@ On Linux, "Permission denied" means that your user is not in the `dialout` group
 <details>
 <summary><b>How do I stop it? I started the AppImage with a double-click</b></summary>
 
-Started that way it runs in the background without a window. Run `pkill RFPowerMeter` in a terminal to stop it.
+Started that way it runs in the background without a window. Run `pkill -f 'RFPowerMeter.*AppImage'` in a terminal to stop it.
 If you closed the page, double-click the AppImage again: it opens the page of the one that is already running.
 
 </details>
@@ -197,7 +197,7 @@ Recording does not start again by itself after a restart; press **REC**.
 <details>
 <summary><b>What has been tested?</b></summary>
 
-Linux with a real meter when run from source. The Windows program and the AppImage are tested automatically, but not yet with a real meter.
+Linux with a real meter, from source and as AppImage. The Windows program is tested automatically, but not yet with a real meter.
 The Raspberry Pi setup has not been tried on a real Pi yet.
 [Reports](https://github.com/RichardstGG/RFPowerMeter/issues) are welcome.
 
