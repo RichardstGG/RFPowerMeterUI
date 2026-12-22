@@ -171,3 +171,7 @@ Linux with a real meter when run from source. The Windows program and the AppIma
 
 Protocol, recording format, tests and packaging: [docs/development.md](docs/development.md).
 Bug reports and ideas: [Issues](https://github.com/RichardstGG/RFPowerMeter/issues).
+
+## License
+
+Copyright 2026 RichardstGG. Licensed under the [Apache License 2.0](LICENSE).

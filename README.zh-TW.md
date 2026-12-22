@@ -171,3 +171,7 @@ py -m rfpm
 
 通訊協定、錄製格式、測試與打包方式：[docs/development.md](docs/development.md)（英文）。
 問題回報與建議：[Issues](https://github.com/RichardstGG/RFPowerMeter/issues)。
+
+## 授權
+
+Copyright 2026 RichardstGG。本專案採用 [Apache License 2.0](LICENSE) 授權。
